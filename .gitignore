@@ -1,0 +1,11 @@
+# Build output
+/build/
+/minilang
+/minilang.exe
+*.o
+*.obj
+*.d
+*.dSYM/
+
+# Local OS files
+.DS_Store
