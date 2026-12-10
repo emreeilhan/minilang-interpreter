@@ -1,0 +1,47 @@
+name: Release tag
+
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Create version tag
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          version="$(gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/VERSION?ref=$GITHUB_SHA")"
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "VERSION must contain a version such as 0.1.0." >&2
+            exit 1
+          fi
+
+          tag="v$version"
+          if response="$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            --raw-field ref="refs/tags/$tag" --raw-field sha="$GITHUB_SHA" 2>&1)"; then
+            echo "Created $tag at $GITHUB_SHA."
+            exit 0
+          fi
+
+          if existing_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" \
+            --jq 'select(.object.type == "commit") | .object.sha' 2>/dev/null)"; then
+            if [[ "$existing_sha" == "$GITHUB_SHA" ]]; then
+              echo "$tag already points to $GITHUB_SHA."
+              exit 0
+            fi
+            echo "$tag already exists. Choose a new version in VERSION." >&2
+            exit 1
+          fi
+
+          printf '%s\n' "$response" >&2
+          exit 1
