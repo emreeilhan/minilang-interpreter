@@ -1,18 +1,18 @@
 # MiniLang Interpreter
 
-CS3005 Systems Programming dönem projesi. MiniLang, C ile geliştirilecek bir komut satırı interpreter’ıdır. Kaynak dosyası lexer ile token’lara ayrılır, parser ile bir abstract syntax tree (AST) oluşturulur ve interpreter AST’yi yürütür.
+The CS3005 Systems Programming term project is to build a command-line interpreter for MiniLang in C. The lexer turns a source file into tokens, the parser builds an abstract syntax tree (AST), and the interpreter executes the AST.
 
-## İş bölümü
+## Team responsibilities
 
-| Sorumlu | Geliştirme | Test ve rapor |
+| Owner | Development | Testing and report |
 | --- | --- | --- |
-| Emre İlhan | Dosya okuma, lexer, token yapısı, parser, AST, `--tokens` ve `--ast` çıktıları | Lexer ve parser testleri. Raporda token, grammar ve AST tasarımı. |
-| Ufuk Şahin | Runtime environment, scope, değişken yönetimi, AST yürütme, `print`, execution-step limit ve CLI | Runtime ve limit testleri, benchmark runner ve ham ölçüm kaydı. Raporda scope ve yürütme. |
-| Birlikte | Modül arayüzleri, bellek sahipliği, hata formatı ve entegrasyon | Karşılıklı review, uçtan uca testler, performans deneylerinin planı ve değerlendirmesi, demo. |
+| Emre İlhan | File reading, lexer, token representation, parser, AST, and `--tokens` and `--ast` output | Lexer and parser tests. Report sections on tokens, grammar, and AST design. |
+| Ufuk Şahin | Runtime environment, scope, variable management, AST execution, `print`, execution-step limit, and CLI | Runtime and limit tests, benchmark runner, and raw measurements. Report sections on scope and execution. |
+| Both | Module interfaces, memory ownership, error format, and integration | Review each other's changes, run end-to-end tests, plan and analyze the performance experiments, and prepare the demo. |
 
-## Git akışı
+## Git workflow
 
-1. Her görev için güncel `main` üzerinden bir branch açın.
-2. `main`e yönelik bir pull request açın. PR açıklamasına değişikliği ve yapılan kontrolleri yazın.
-3. Diğer ekip üyesinin onayını alın ve review konuşmalarını kapatın. İncelenen değişiklikler güncellenirse yeniden onay alın.
-4. PR’ı merge commit ile birleştirin ve katkı kaydına PR bağlantısını ekleyin.
+1. Start each task on a new branch from the latest `main`.
+2. Open a pull request targeting `main`. Describe the changes and the checks you ran.
+3. Get approval from the other team member and resolve all review threads. Get a fresh approval after updating the reviewed changes.
+4. Merge the pull request using a merge commit and add its link to the contribution record.
