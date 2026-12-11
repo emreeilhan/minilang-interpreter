@@ -2,6 +2,10 @@
 
 Emre owns the source reader, lexer, parser, and AST. Ufuk owns the CLI and runtime. The parser hands the runtime a complete program AST. Until the parser is ready, the runtime can use hand-built ASTs that follow these contracts.
 
+## Build
+
+MiniLang targets C11. Run `make` from the repository root to build the interpreter.
+
 ## Source positions
 
 The source reader provides an immutable byte buffer and its length. A `SourceSpan` stores a zero-based byte offset and length, plus the one-based line and byte column of the start. Its byte range is half-open. A tab advances one column. A line feed or CRLF sequence advances one line and resets the column to one. EOF has zero length at the end of the buffer.
