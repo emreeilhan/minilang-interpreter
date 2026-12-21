@@ -32,7 +32,9 @@ printf 'let x = 10;\nprint(x + 5);\n' > build/example.ml
 ~~~
 
 The temporary driver in tools/tokens.c supports only --tokens. It prints original
-lexemes and one EOF row after successful scanning. String tokens also store the
+lexemes and one EOF row after successful scanning. In string listings, raw
+tabs appear as `\t` and other ASCII control bytes as `\xHH`. Source escapes and
+decoded string values are unchanged. String tokens also store the
 decoded bytes for the parser. The first error goes to stderr with exit status 1.
 Parsing and execution are not implemented yet.
 
@@ -48,7 +50,7 @@ does not represent total interpreter memory use.
 The reader starts with a 4 KiB payload buffer or the configured limit, whichever
 is smaller. It doubles capacity as needed up to the limit. One extra byte detects
 oversized input without loading the rest of the file. At EOF this space holds
-the NUL terminator. Binary reads preserve byte offsets, including CRLF.
+the NUL terminator. Binary reads preserve byte offsets. CR, LF and CRLF each count as one line break.
 
 For a different byte limit, rebuild all targets, for example with
 ~~~sh
@@ -60,8 +62,9 @@ standard C numeric locale. Free the token list before releasing the source.
 ### Frontend test report
 
 Run **make test** with Python 3.7+ installed. The interpreter and the test
-probe are C11 programs. Python drives each case independently and compares
-exit codes, stdout and stderr byte for byte. The probe checks decoded values,
+probes are C11 programs. Python checks the exit code, stdout and stderr of
+each case. Memory probe counts are checked against a minimum of 100. The frontend
+probe checks decoded values,
 spans, source bytes and cleanup that the token listing cannot show.
 
 - [Case definitions](tests/frontend.py) include stable IDs and purposes.
@@ -74,3 +77,21 @@ spans, source bytes and cleanup that the token listing cannot show.
 The shared diagnostic printer takes a path, diagnostic and optional source
 buffer. It prints a bounded excerpt and caret for source errors, preserves
 tabs and replaces non-printable or non-ASCII bytes with dots for byte alignment.
+
+### Allocation checks and CI
+
+The memory probe is part of `make test`. Only `build/test_memory` redirects
+project calls to malloc, realloc and free through test wrappers. The probe
+counts live blocks for a complete print statement and an unterminated string.
+After each baseline run it repeats the case once per allocation, forcing that
+call to fail. Each failure must produce a resource-limit diagnostic and leave
+zero live blocks after cleanup. The report records the number of failure
+points in each probe's stdout. The probe builds the AST directly.
+
+GitHub Actions runs the suite for pull requests (including stacked PRs) and
+pushes to main. Jobs cover GCC, Clang and Clang with AddressSanitizer and
+UndefinedBehaviorSanitizer on Linux. To repeat the sanitizer build locally:
+
+~~~sh
+make -B test CC=clang CFLAGS='-std=c11 -Wall -Wextra -Wpedantic -Werror -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all'
+~~~

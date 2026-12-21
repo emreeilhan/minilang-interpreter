@@ -44,13 +44,26 @@ void tokens_free(TokenList *tokens) {
     *tokens = (TokenList){0};
 }
 
+// Keep source spelling, including existing escapes. Render raw control
+// bytes visibly so one token cannot overwrite another part of the listing.
+static void print_string_lexeme(FILE *stream, const char *text, size_t length) {
+    for (size_t i = 0; i < length; i++) {
+        unsigned char c = (unsigned char)text[i];
+        if (c == '\t') fputs("\\t", stream);
+        else if (c < 32 || c == 127) fprintf(stream, "\\x%02X", (unsigned)c);
+        else fputc(c, stream);
+    }
+}
+
 void tokens_print(FILE *stream, const Source *source, const TokenList *tokens) {
     fprintf(stream, "%-9s%-9s%-15s%s\n", "Line", "Column", "Type", "Value");
     for (size_t i = 0; i < tokens->count; i++) {
         const Token *token = &tokens->items[i];
         SourceSpan s = token->span;
         fprintf(stream, "%-9zu%-9zu%-*s", s.line, s.column, s.length ? 15 : 0, names[token->kind]);
-        if (s.length) {
+        if (token->kind == TOK_STRING) {
+            print_string_lexeme(stream, source->data + s.offset, s.length);
+        } else if (s.length) {
             fwrite(source->data + s.offset, 1, s.length, stream);
         }
         fputc('\n', stream);

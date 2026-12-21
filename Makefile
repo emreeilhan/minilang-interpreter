@@ -12,8 +12,12 @@ build/test_%: tests/%.c $(FRONTEND) $(HEADERS)
 	mkdir -p build
 	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) $(filter %.c,$^) $(LDFLAGS) -o $@
 
-test: minilang build/test_frontend build/test_ast
+build/test_memory: tests/memory.c tests/alloc_hooks.h $(FRONTEND) $(HEADERS)
+	mkdir -p build
+	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) -include tests/alloc_hooks.h $(filter %.c,$^) $(LDFLAGS) -o $@
+
+test: minilang build/test_frontend build/test_ast build/test_memory
 	python3 tests/frontend.py
 
 clean:
-	rm -f minilang build/test_frontend build/test_ast
+	rm -f minilang build/test_frontend build/test_ast build/test_memory

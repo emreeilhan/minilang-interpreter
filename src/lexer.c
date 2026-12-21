@@ -35,8 +35,8 @@ static char peek(const Lexer *l) {
 
 static char advance(Lexer *l) {
     char c = l->data[l->pos++];
-    if (c == '\r' && peek(l) == '\n') {
-        l->pos++;
+    if (c == '\r') {
+        if (peek(l) == '\n') l->pos++;
         c = '\n';
     }
     if (c == '\n') {
@@ -78,13 +78,15 @@ static TokenKind identifier(Lexer *l, size_t start) {
 
 static bool number(Lexer *l, Token *t) {
     while (digit(peek(l))) advance(l);
-    if (match(l, '.')) {
+    if (peek(l) == '.') {
+        SourceSpan point = here(l);
+        advance(l);
         if (!digit(peek(l)))
-            return fail(l, LEXICAL_ERROR, t->span, "expected digits after decimal point.");
+            return fail(l, LEXICAL_ERROR, point, "expected digits after decimal point.");
         while (digit(peek(l))) advance(l);
     }
     if (letter(peek(l)) || peek(l) == '.')
-        return fail(l, LEXICAL_ERROR, t->span, "invalid numeric literal.");
+        return fail(l, LEXICAL_ERROR, here(l), "invalid numeric literal.");
 
     errno = 0;
     char *end;

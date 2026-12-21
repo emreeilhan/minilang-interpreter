@@ -8,7 +8,7 @@ MiniLang targets C11. Run `make` from the repository root to build the interpret
 
 ## Source positions
 
-The source reader provides an immutable byte buffer and its length. A `SourceSpan` stores a zero-based byte offset and length, plus the one-based line and byte column of the start. Its byte range is half-open. A tab advances one column. A line feed or CRLF sequence advances one line and resets the column to one. EOF has zero length at the end of the buffer.
+The source reader provides an immutable byte buffer and its length. A `SourceSpan` stores a zero-based byte offset and length, plus the one-based line and byte column of the start. Its byte range is half-open. A tab advances one column. LF, CR and CRLF each advance one line and reset the column to one. CRLF occupies two bytes. EOF has zero length at the end of the buffer.
 
 ## Tokens
 
