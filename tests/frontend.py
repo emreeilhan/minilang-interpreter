@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+import expression_reference
+
 probe = "build/test_frontend"
 limit = int(subprocess.check_output([probe]))
 folder = Path("build/cases")
@@ -25,7 +27,9 @@ def case(key, purpose, data, expected=b"", error="", mode="--tokens"):
             path.unlink()
     else:
         path.write_bytes(data)
-    program = "./minilang" if mode == "--tokens" else probe
+    program = "./minilang" if mode in ("--tokens", "--check") else probe
+    if mode in ("tree", "locations", "count", "unary-spans"):
+        program = "build/test_parser"
     if key.startswith("AST-"):
         program = "build/test_ast"
     if key.startswith("MEM-"):
@@ -61,6 +65,14 @@ def case(key, purpose, data, expected=b"", error="", mode="--tokens"):
     print(f"[{status}] {key}  {purpose}")
     if status == "FAIL":
         print("Expected", record(wanted), "Got", record(actual))
+        if key.startswith("REF-"):
+            lines = data.splitlines()
+            got = proc.stdout.splitlines()
+            for i, tree in enumerate(expected.splitlines()):
+                if i >= len(got) or tree != got[i]:
+                    print(f"{path}:{i + 1}", lines[i].decode())
+                    print("Expected tree:", tree, "Got:", got[i] if i < len(got) else "missing")
+                    break
 
 
 def tokens(key, purpose, text, sequence):
@@ -163,12 +175,148 @@ case("AST-008", "Missing else, empty blocks and nested else block", b"",
 case("AST-009", "Hand-built print with multiplication under addition",
      b"print(2 + 3 * 4);", b"verified and released\n", mode="arithmetic")
 
+# These cases inspect real parser output after releasing the source and tokens.
+for key, purpose, expr, tree in [
+    ("PAR-001", "Product binds before addition", "2 + 3 * 4", "(PLUS 2 (STAR 3 4))"),
+    ("PAR-002", "Parentheses override multiplication", "(2 + 3) * 4", "(STAR (PLUS 2 3) 4)"),
+    ("PAR-003", "Left associative subtraction", "20-5-3", "(MINUS (MINUS 20 5) 3)"),
+    ("PAR-004", "Left associative product", "8/4*2", "(STAR (SLASH 8 4) 2)"),
+    ("PAR-005", "Right associative prefix operators", "!-+x*2", "(STAR (NOT (MINUS (PLUS x))) 2)"),
+    ("PAR-006", "All binary levels", "a||b&&c==d<e+f*g",
+     "(OR a (AND b (EQUAL c (LESS d (PLUS e (STAR f g))))))"),
+    ("PAR-007", "Chained comparisons", "0<=x<10", "(LESS (LESS_EQUAL 0 x) 10)"),
+    ("PAR-008", "Left associative equality", "a!=b==c", "(EQUAL (NOT_EQUAL a b) c)"),
+    ("PAR-009", "Comparison before equality", "x>=2!=y>1", "(NOT_EQUAL (GREATER_EQUAL x 2) (GREATER y 1))"),
+    ("PAR-010", "Logical associativity", "a||b||c&&d&&e", "(OR (OR a b) (AND (AND c d) e))"),
+    ("PAR-011", "Retain short-circuit RHS without evaluating", "0 && (1/0)", "(AND 0 (SLASH 1 0))"),
+]:
+    case(key, purpose, f"print({expr});".encode(), f"(print {tree})\n".encode(), mode="tree")
+
+case("PAR-012", "Control flow, bindings, nested blocks and string ownership",
+     b'let i=0; while(i<3){if(i){print("i\\n",i);}else{} i=i+1;} {let i=0.5;}',
+     b'(let i 0)\n(while (LESS i 3) (block (if i (block (print [2:i\n] i)) (block)) '
+     b'(set i (PLUS i 1))))\n(block (let i 0.5))\n', mode="tree")
+case("PAR-013", "Nested conditionals and missing else",
+     b'if(a){if(b){}else{while(c){}}}', b'(if a (block (if b (block) (block (while c (block))))))\n',
+     mode="tree")
+case("PAR-014", "Grouped expression, name and operator spans across CRLF",
+     b"let y = (x)\r\n + 4;",
+     b"0 18 1 1\n4 1 1 5\n8 9 1 9\n8 3 1 9\n9 1 1 10\n14 1 2 2\n16 1 2 4\n",
+     mode="locations")
+case("PAR-015", "10000 sequential assignments do not consume nesting depth",
+     b"let x = 0;\n" + b"x = x + 1;\n" * 10000 + b"print(x);\n", b"40005\n", mode="count")
+case("PAR-016", "Empty program", b"", mode="--check")
+case("PAR-017", "Check ignores runtime errors and never prints",
+     b"print(1); x=1/0; let y=1; let y=2; while(1){}", mode="--check")
+
+
+# In a op1 b op2 c, the first operator groups first on equal priority.
+# List the assignment's levels from strongest to weakest.
+levels = [
+    {"*": "STAR", "/": "SLASH"},
+    {"+": "PLUS", "-": "MINUS"},
+    {"<": "LESS", "<=": "LESS_EQUAL", ">": "GREATER", ">=": "GREATER_EQUAL"},
+    {"==": "EQUAL", "!=": "NOT_EQUAL"},
+    {"&&": "AND"},
+    {"||": "OR"},
+]
+operators = [(level, op, name) for level, group in enumerate(levels) for op, name in group.items()]
+program, trees = [], []
+for i, first, left_op in operators:
+    for j, second, right_op in operators:
+        program.append(f"print(a {first} b {second} c);\n")
+        if i <= j:
+            trees.append(f"(print ({right_op} ({left_op} a b) c))\n")
+        else:
+            trees.append(f"(print ({left_op} a ({right_op} b c)))\n")
+case("PAR-018", "All 144 ordered pairs of binary operators",
+     "".join(program).encode(), "".join(trees).encode(), mode="tree")
+
+
+case("PAR-019", "Keep unary operators separate from grouped operand spans",
+     b"x = !\r\n  -(a);", b"4 1 1 5\n9 1 2 3\n10 3 2 4\n", mode="unary-spans")
+
+
+def reject(key, purpose, text, column, message, category="Syntax error"):
+    # Mirror only the diagnostic excerpt window, not the parser's location choice.
+    start = max(0, column - 61)
+    excerpt = text[start:column + 59]
+    error = f":1:{column}: {category}: {message}\n{excerpt}\n{' ' * (column - 1 - start)}^\n"
+    case(key, purpose, text.encode(), error=error, mode="--check")
+
+
+for args in [
+    ("SYN-001", "Later syntax error suppresses all output", "print(1); let x = ;", 19, "expected an expression."),
+    ("SYN-002", "Mandatory initializer", "let x;", 6, "expected '=' after variable name."),
+    ("SYN-003", "Missing semicolon at EOF", "x=2", 4, "expected ';' after value."),
+    ("SYN-004", "No assignment expressions", "x=y=2;", 4, "assignment cannot be used as an expression."),
+    ("SYN-005", "Empty print", "print();", 7, "print requires at least one item."),
+    ("SYN-006", "Trailing comma", "print(1,);", 9, "expected a print item here."),
+    ("SYN-007", "Strings only in print", 'let s="x";', 7, "a string is only valid as a direct print item."),
+    ("SYN-008", "Condition requires parentheses", "if x {}", 4, "expected '(' before condition."),
+    ("SYN-009", "Mandatory loop block", "while(1)x=0;", 9, "expected '{' to start block."),
+    ("SYN-010", "Unclosed block", "if(1){", 7, "expected '}' to close block."),
+    ("SYN-011", "Unmatched closing brace", "{}}", 3, "unmatched '}'."),
+    ("SYN-012", "Unclosed group", "x=(1+2;", 7, "expected ')' after expression."),
+    ("SYN-013", "Reserved word as name", "let if=1;", 5, "expected an identifier after 'let'."),
+    ("SYN-014", "Missing print separator", "print(1 2);", 9, "expected ',' or ')' after print item."),
+    ("SYN-015", "Else requires a block", "if(1){}else x=2;", 13, "expected '{' to start block."),
+    ("SYN-016", "Missing print semicolon", "print(1)", 9, "expected ';' after print statement."),
+    ("SYN-017", "Missing if delimiter", "if (1 {}", 7, "expected ')' after condition."),
+    ("SYN-018", "Missing while delimiter", "while(x {}", 9, "expected ')' after condition."),
+    ("SYN-019", "No literal statement", "1;", 1, "expected a statement."),
+    ("SYN-020", "No assignment inside condition", "if((x=1)){}", 6, "assignment cannot be used as an expression."),
+    ("SYN-021", "Orphan else", "else{}", 1, "unexpected 'else' without a matching 'if'."),
+    ("SYN-022", "No string concatenation", 'print("a"+2);', 10, "a string cannot be part of an expression."),
+    ("SYN-023", "Missing first print item", "print(,2);", 7, "expected a print item here."),
+]:
+    reject(*args)
+
+for index, (kind, before, after, column) in enumerate([
+    ("parentheses", "x=" + "(" * 128, ")" * 128 + ";", 131),
+    ("unary", "x=" + "-" * 128, ";", 131),
+    ("binary", "x=" + "1+" * 128, ";", 260),
+    ("block", "{" * 128, "}" * 128, 129),
+], 1):
+    middle = "" if kind == "block" else "1"
+    extra = {"parentheses": "(1)", "unary": "-1", "binary": "1+1", "block": "{}"}[kind]
+    case(f"DEP-{index}A", kind + " at limit", (before + middle + after).encode(), mode="--check")
+    reason = "block" if kind == "block" else "expression"
+    reject(f"DEP-{index}B", kind + " past limit", before + extra + after, column,
+           reason + " nesting limit exceeded.", "Resource-limit error")
+
+# The deep right subtree becomes the left child of the final addition.
+right_heavy = "x=1+" + "-" * 127 + "1"
+case("DEP-5A", "Binary with a deep unary RHS at limit", (right_heavy + ";").encode(), mode="--check")
+reject("DEP-5B", "Retain RHS height when appending an operator", right_heavy + "+1;",
+       len(right_heavy) + 1, "expression nesting limit exceeded.", "Resource-limit error")
+
+# 64 grouping pairs, 32 prefix operators, 32 additions.
+mixed = "x=" + "(" * 64 + "!" * 32 + "1" + "+1" * 32
+case("DEP-6A", "Combined expression at limit", (mixed + ")" * 64 + ";").encode(), mode="--check")
+reject("DEP-6B", "Combined expression above limit", mixed + "+1" + ")" * 64 + ";",
+       len(mixed) + 1, "expression nesting limit exceeded.", "Resource-limit error")
+
+controls = "if(1){while(x){" * 64
+case("DEP-7A", "Alternating if and while at limit", (controls + "}" * 128).encode(), mode="--check")
+reject("DEP-7B", "Control bodies must count toward the block limit",
+       controls + "if(1){}" + "}" * 128, len(controls) + 6,
+       "block nesting limit exceeded.", "Resource-limit error")
+
+for index, (program, expected) in enumerate(expression_reference.batches(), 1):
+    case(f"REF-{index:03}", f"500 shunting-yard comparisons, seed {expression_reference.SEED}, batch {index}",
+         program, expected, mode="tree")
+
 # Cross reader and token capacity boundaries before the final print item.
 prefix = b"print(" + (b'"' + b"a" * 100 + b'",') * 100
 case("MEM-001", "Release complete and partial trees at every allocation failure",
      prefix + b"1);", b">=100 failure points, zero live blocks", mode="complete")
 case("MEM-002", "Release earlier strings on lexical and allocation failures",
      prefix + b'"unfinished', b">=100 failure points, zero live blocks", mode="malformed")
+
+case("MEM-003", "Discard partial program after syntax and allocation failures",
+     b"let x = 1; if(x){" + prefix + b"x+2); } let z=;",
+     b">=100 failure points, zero live blocks", mode="syntax")
 
 report = Path("build/frontend-results.json")
 failed = sum(r["status"] == "FAIL" for r in results)
