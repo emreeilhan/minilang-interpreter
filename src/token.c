@@ -35,6 +35,10 @@ static const char *const names[] = {
 
 _Static_assert(sizeof names / sizeof *names == TOK_EOF + 1, "missing token name");
 
+const char *token_name(TokenKind kind) {
+    return names[kind];
+}
+
 void tokens_free(TokenList *tokens) {
     for (size_t i = 0; i < tokens->count; i++) {
         if (tokens->items[i].kind == TOK_STRING)
@@ -60,7 +64,7 @@ void tokens_print(FILE *stream, const Source *source, const TokenList *tokens) {
     for (size_t i = 0; i < tokens->count; i++) {
         const Token *token = &tokens->items[i];
         SourceSpan s = token->span;
-        fprintf(stream, "%-9zu%-9zu%-*s", s.line, s.column, s.length ? 15 : 0, names[token->kind]);
+        fprintf(stream, "%-9zu%-9zu%-*s", s.line, s.column, s.length ? 15 : 0, token_name(token->kind));
         if (token->kind == TOK_STRING) {
             print_string_lexeme(stream, source->data + s.offset, s.length);
         } else if (s.length) {
