@@ -125,3 +125,53 @@ This costs one padded header per allocation. In return, teardown visits
 each allocation once without following expression or statement pointers.
 The deep cleanup test stresses this property only. It does not define the
 nesting depth accepted by the language.
+
+## Runtime
+
+`interpret` in [interpreter.h](../src/interpreter.h) executes a complete AST. It
+writes program output to the given stream, reports the number of charged steps and
+returns false with the first diagnostic. It frees all runtime storage before it
+returns. The caller still owns the AST.
+
+### Parser and display interface
+
+The CLI calls `parse` from [parser.h](../src/parser.h) and `ast_print` from
+[ast.h](../src/ast.h). On failure `parse` frees its partial tree. The CLI frees the
+tokens after `parse` returns, on success and on failure.
+
+### Scopes
+
+All live variables share one dynamic array. A scope is the part of the array that
+starts at `scope_start`. Entering a block saves the old start and moves it to the
+current end. Leaving a block lowers the count, so it needs no allocation or
+search. Lookup scans backward from the newest variable, which visits the innermost
+scope first. Duplicate checks stop at `scope_start`.
+
+The array is simple and makes each loop iteration cheap. Its limitation is that
+lookup time grows with the number of live variables. A hash table would be faster
+for programs with many variables but needs more work on each scope exit.
+
+### Number output
+
+Zero, including negative zero, prints as `0`. Whole numbers with an absolute value
+below 1e21 print all their digits without a decimal point. Other values print with
+up to 15 significant digits and no trailing zeros, and use an exponent when they
+are very large or very small. For example, `7 / 2` prints `3.5` and `0.1 + 0.2`
+prints `0.3`.
+
+Output is rounded but comparisons use the stored `double`. `0.1 + 0.2 == 0.3` is
+therefore false even though both sides print `0.3`.
+
+`print` evaluates every item before it writes. If an item fails, that statement
+prints nothing.
+
+### Limits
+
+| Limit | Default | Rule |
+| --- | --- | --- |
+| Execution steps | 10,000,000 | One step per statement and per while condition evaluation. `--max-steps` changes it. The program fails when it needs one more step than allowed. |
+| Nesting depth | 1,000 | Blocks and expression nodes on the executed path count together. `DEPTH_LIMIT` changes it at build time. |
+
+An operator chain also nests, because `1 + 1 + 1` is a left-leaning tree with one
+level per operator. The parser needs its own limit for its recursion. Counting tree
+depth there as well would let `--check` reject what the runtime cannot execute.

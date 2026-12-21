@@ -2,34 +2,6 @@
 #include "lexer.h"
 #include <string.h>
 
-// The wrappers themselves must call the real allocator.
-#undef malloc
-#undef realloc
-#undef free
-
-static size_t calls, fail_at, live;
-
-void *test_malloc(size_t size) {
-    if (++calls == fail_at) return NULL;
-    void *ptr = malloc(size);
-    if (ptr) live++;
-    return ptr;
-}
-
-void *test_realloc(void *ptr, size_t size) {
-    if (++calls == fail_at) return NULL;
-    // A failed realloc leaves the existing allocation with its caller.
-    bool fresh = ptr == NULL;
-    void *result = realloc(ptr, size);
-    if (fresh && result) live++;
-    return result;
-}
-
-void test_free(void *ptr) {
-    if (ptr) live--;
-    free(ptr);
-}
-
 // Build a print list directly from string tokens. Include a numeric item
 // to exercise every AST builder without relying on a parser.
 static bool build(Ast *ast, const TokenList *tokens, Diagnostic *error) {
