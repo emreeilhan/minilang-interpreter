@@ -1,17 +1,17 @@
 CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -O2
 LDLIBS += -lm
-FRONTEND = src/ast.c src/diagnostic.c src/source.c src/token.c src/lexer.c
+FRONTEND = src/parser.c src/ast.c src/diagnostic.c src/source.c src/token.c src/lexer.c
 RUNTIME = src/environment.c src/interpreter.c
-# Replace the stub with src/parser.c when the parser is integrated.
-PARSER = tools/parser_stub.c
+# Remove this placeholder when src/ast.c implements ast_print.
+AST_PRINT = tools/ast_print_stub.c
 HEADERS = $(wildcard src/*.h)
 HOOKS = tests/alloc_hooks.h tests/alloc_hooks.c
-TESTS = build/test_frontend build/test_ast build/test_memory build/test_runtime
+TESTS = build/test_parser build/test_frontend build/test_ast build/test_memory build/test_runtime
 
 .PHONY: all test clean
 all: minilang
 
-minilang: src/main.c $(FRONTEND) $(PARSER) $(RUNTIME) $(HEADERS)
+minilang: src/main.c $(FRONTEND) $(AST_PRINT) $(RUNTIME) $(HEADERS)
 	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) $(filter %.c,$^) $(LDFLAGS) -o $@ $(LDLIBS)
 
 build/test_%: tests/%.c $(FRONTEND) $(HEADERS)
@@ -25,8 +25,8 @@ build/test_memory build/test_runtime: build/test_%: tests/%.c $(FRONTEND) $(HEAD
 	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) -include tests/alloc_hooks.h $(filter %.c,$^) $(LDFLAGS) -o $@ $(LDLIBS)
 
 test: minilang $(TESTS)
-	python3 tests/frontend.py
-	python3 tests/runtime.py
+	python3 -B tests/frontend.py
+	python3 -B tests/runtime.py
 
 clean:
 	rm -f minilang $(TESTS)

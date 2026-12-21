@@ -1,6 +1,6 @@
 # MiniLang module contracts
 
-Emre owns the source reader, lexer, parser, and AST. Ufuk owns the CLI and runtime. The parser hands the runtime a complete program AST. Until the parser is ready, the runtime can use hand-built ASTs that follow these contracts.
+Emre owns the source reader, lexer, parser, and AST. Ufuk owns the CLI and runtime. The parser hands the runtime a complete program AST. The runtime can also use hand-built ASTs for isolated tests.
 
 ## Build
 
@@ -27,6 +27,48 @@ Every token has a kind and a source span. The lexer emits tokens in source order
 | `EOF` | No payload |
 
 The lexer consumes the longest valid operator and skips whitespace and `//` comments outside strings. Unknown string escapes, raw line breaks inside strings, embedded NUL bytes, and unterminated strings are lexical errors. The decimal point is always `.`.
+
+## Parser interface
+
+Call `parse(&source, &tokens, &ast, &error)` after lexing. Pass a fresh output
+slot. On failure the parser releases the partial tree and returns false with
+one diagnostic. On success the caller owns the AST and may free the tokens.
+Keep the source for diagnostic excerpts. A successful syntax check can free
+the tree immediately. Only a complete tree may be passed to the runtime.
+
+Statement spans include their final semicolon or closing brace. Grouping
+widens the expression span to include parentheses without adding an AST
+node. Operator and identifier spans retain their exact token positions.
+
+### Token consumption
+
+`statement` consumes the leading keyword of a declaration, print, if or while.
+For both `let x = 1;` and `x = 1;`, `binding` begins at the name and consumes
+the semicolon. The print helper consumes its parentheses, items and semicolon.
+The control-flow helper owns the condition delimiters and optional else.
+Every call to `block` begins at the opening brace and consumes both braces.
+
+### Precedence climbing and nesting limits
+
+The loop accepts a binary operator when its priority reaches `minimum`.
+The right operand starts with a minimum one higher than that priority.
+For `2 + 3 * 4`, multiplication (6) meets the right-hand minimum (6)
+after addition (5), so the parser builds `2 + (3 * 4)`. For `20 - 5 - 3`,
+the second minus (5) falls below 6. The outer loop consumes it after
+building `20 - 5`. Prefix operators take another prefix or primary as their
+operand. Parentheses restart the priority search at the lowest level.
+
+Each expression begins with a `budget` of 128. A group, prefix operator or
+binary operator reserves one level before descending. The returned `height`
+counts the deepest path already built. A leaf has height zero, a group or
+prefix adds one, and a binary node uses `1 + max(left, right)`. Grouping
+counts even though the parser stores no extra AST node for parentheses.
+
+For example, `1 + -x` has height two. Extending it to `1 + -x + 2` raises
+the height to three. Checking the left height before each iteration protects
+against long chains that grow the tree without increasing recursion depth.
+The block counter is separate. Both branches of an if start at the same
+enclosing depth. See the [limits and boundaries](../README.md#parsing).
 
 ## Abstract syntax tree
 
@@ -133,11 +175,10 @@ writes program output to the given stream, reports the number of charged steps a
 returns false with the first diagnostic. It frees all runtime storage before it
 returns. The caller still owns the AST.
 
-### Parser and display interface
+### AST display interface
 
-The CLI calls `parse` from [parser.h](../src/parser.h) and `ast_print` from
-[ast.h](../src/ast.h). On failure `parse` frees its partial tree. The CLI frees the
-tokens after `parse` returns, on success and on failure.
+The CLI calls `ast_print` from [ast.h](../src/ast.h) for `--ast`. It writes the
+indented tree to the given stream and does not change the tree.
 
 ### Scopes
 
@@ -170,8 +211,11 @@ prints nothing.
 | Limit | Default | Rule |
 | --- | --- | --- |
 | Execution steps | 10,000,000 | One step per statement and per while condition evaluation. `--max-steps` changes it. The program fails when it needs one more step than allowed. |
-| Nesting depth | 1,000 | Blocks and expression nodes on the executed path count together. `DEPTH_LIMIT` changes it at build time. |
+| Runtime nesting depth | 1,000 | Blocks and expression nodes on the executed path count together. `DEPTH_LIMIT` changes it at build time. |
 
-An operator chain also nests, because `1 + 1 + 1` is a left-leaning tree with one
-level per operator. The parser needs its own limit for its recursion. Counting tree
-depth there as well would let `--check` reject what the runtime cannot execute.
+The parser has separate limits of 128 expression levels and 128 nested blocks, see
+[precedence climbing and nesting limits](#precedence-climbing-and-nesting-limits).
+The two counters measure different things. The parser counts grouping pairs and
+gives leaves zero levels. The runtime counts active blocks and expression nodes
+together, including leaves, but sees no grouping. A parsed program stays below the
+runtime limit. The runtime check protects against trees built in other ways.

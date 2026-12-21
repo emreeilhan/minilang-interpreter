@@ -165,6 +165,58 @@ bad = program("CLI-013.ml", text)
 cli("CLI-013", "A lexical error prevents execution", [bad], 1,
     err=f"{bad}:2:1: Lexical error: unexpected character '@'.\n@\n^\n", source=text)
 
+
+# Real source files through the lexer, parser and runtime
+def e2e(key, purpose, source, out="", error=None, args=()):
+    """error is (line, column, text), as in tree()."""
+    path = program(key + ".ml", source)
+    err = f"{path}:{error[0]}:{error[1]}: {error[2]}\n..." if error else ""
+    cli(key, purpose, [*args, path], int(bool(error)), out, err, source)
+
+
+e2e("E2E-001", "Factorial", """let n = 5;
+let result = 1;
+while (n > 1) {
+    result = result * n;
+    n = n - 1;
+}
+print("Factorial:", result);
+""", "Factorial: 120\n")
+e2e("E2E-002", "Precedence, grouping and associativity",
+    "print(2 + 3 * 4); print((2 + 3) * 4); print(20 - 5 - 3); print(7 / 2); print(-2 * -3, !0 + 1);",
+    "14\n20\n12\n3.5\n6 2\n")
+e2e("E2E-003", "Short circuit avoids a division by zero", """let x = 0;
+if (x != 0 && 10 / x > 2) {
+    print("Condition satisfied");
+} else {
+    print("Division avoided");
+}
+""", "Division avoided\n")
+e2e("E2E-004", "Shadowing and outer assignment",
+    "let x = 10; { let x = x + 1; print(x); } { x = x + 5; } print(x);", "11\n15\n")
+e2e("E2E-005", "Nested loops and conditionals", """let i = 1;
+while (i <= 3) {
+    let j = 1;
+    while (j <= i) {
+        if (i == j) { print("end", i, j); } else { print(i, j); }
+        j = j + 1;
+    }
+    i = i + 1;
+}
+""", "end 1 1\n2 1\nend 2 2\n3 1\n3 2\nend 3 3\n")
+e2e("E2E-006", "Comments, escapes and an empty program", "// only a comment\n")
+e2e("E2E-007", "A syntax error prevents all output", 'print("early");\nlet x = ;\n', "",
+    (2, 9, "Syntax error: expected an expression."))
+e2e("E2E-008", "Runtime error position", "let x = 1;\nlet y = 0;\nprint(x);\nprint(x / y);\n", "1\n",
+    (4, 9, "Runtime error: division by zero."))
+e2e("E2E-009", "Step limit stops an infinite loop", "while (1) {\n}\n", "",
+    (1, 8, "Resource-limit error: execution-step limit of 500 reached."), ["--max-steps", "500"])
+e2e("E2E-010", "Check accepts runtime errors without executing", "print(1 / 0); missing = 1;", args=["--check"])
+e2e("E2E-011", "Deepest parsed program stays below the runtime limit",
+    "{" * 128 + "print(" + "1+" * 128 + "1);" + "}" * 128, "129\n")
+e2e("E2E-012", "The parser rejects deeper expressions", "print(" + "1+" * 129 + "1);", "",
+    (1, 7 + 2 * 128 + 1, "Resource-limit error: expression nesting limit exceeded."))
+
 report = Path("build/runtime-results.json")
 failed = sum(r["status"] == "FAIL" for r in results)
 report.write_text(json.dumps(dict(total=len(results), failed=failed, passed=len(results) - failed,

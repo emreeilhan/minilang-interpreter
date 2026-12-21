@@ -34,11 +34,8 @@ Add or update the root `VERSION` file in the release PR. When that change reache
 Exit status is 0 on success and 1 on any error. Program output goes to stdout
 and errors go to stderr.
 
-The parser is not integrated yet. Until then `make` links
-[tools/parser_stub.c](tools/parser_stub.c), so only `--tokens` and `--help`
-complete successfully. The other modes stop with a message after scanning. To
-integrate the parser, implement [parser.h](src/parser.h) and `ast_print`, then
-point `PARSER` in the Makefile at `src/parser.c`.
+The indented tree for `--ast` is not implemented yet. Until `src/ast.c` defines
+`ast_print`, [a placeholder](tools/ast_print_stub.c) prints a short notice instead.
 
 ## Frontend development
 
@@ -49,6 +46,7 @@ make
 make test
 printf 'let x = 10;\nprint(x + 5);\n' > build/example.ml
 ./minilang --tokens build/example.ml
+./minilang --check build/example.ml
 ~~~
 
 The `--tokens` mode prints original
@@ -56,6 +54,28 @@ lexemes and one EOF row after successful scanning. In string listings, raw
 tabs appear as `\t` and other ASCII control bytes as `\xHH`. Source escapes and
 decoded string values are unchanged. String tokens also store the
 decoded bytes for the parser. The first error goes to stderr with exit status 1.
+`--check` builds the complete AST and exits silently on success. It never
+evaluates expressions or executes statements. Undeclared variables and
+division by zero are runtime concerns.
+
+### Parsing
+
+The [hand-written parser](src/parser.c) uses recursive descent for statements
+and precedence climbing for expressions. It supports initialized declarations,
+assignment statements, print lists, standalone blocks, if/else and while.
+Conditions require parentheses and control-flow bodies require braces.
+Strings can appear directly in print lists only.
+
+From tightest to loosest, the levels are parentheses, unary `+ - !`,
+`* /`, `+ -`, `< <= > >=`, `== !=`, `&&`, and `||`. Prefix operators
+associate to the right. Binary operators associate to the left, including
+comparisons. For example, `20 - 5 - 3` groups as `(20 - 5) - 3`.
+
+The parser accepts up to 128 nested blocks and, independently, 128 levels
+along any expression path. Each grouping pair, unary operator or binary
+operator adds one level. Leaves have depth zero. The delimiters of a print
+list or condition do not count as grouping. Excess depth is a resource-limit
+error. Sequential statements do not increase nesting.
 
 ### Source size and storage
 
@@ -93,6 +113,19 @@ spans, source bytes and cleanup that the token listing cannot show.
 - Cases too large for a custom limit are marked SKIP, except reader tests that
   explicitly check rejection. Use the default limit for full coverage.
 
+### Reproducing precedence checks
+
+Run `make -B test` with the default source limit. Case PAR-018 checks all
+144 ordered pairs of binary operators. REF-001 through REF-010 use
+[an independent shunting-yard implementation](tests/expression_reference.py)
+to build expected trees for 5,000 expressions. The generator starts from
+seed 44 and writes 500 statements per input file. Each statement takes one
+line. The test compares tree structure without evaluating expressions.
+
+For example, run `./build/test_parser tree build/cases/REF-001.ml` to
+inspect the first batch. On a mismatch, the test runner prints the first
+differing line, its expression and both trees.
+
 The shared diagnostic printer takes a path, diagnostic and optional source
 buffer. It prints a bounded excerpt and caret for source errors, preserves
 tabs and replaces non-printable or non-ASCII bytes with dots for byte alignment.
@@ -102,11 +135,12 @@ tabs and replaces non-printable or non-ASCII bytes with dots for byte alignment.
 The memory probe is part of `make test`. `build/test_memory` and
 `build/test_runtime` redirect project calls to malloc, realloc and free through
 the wrappers in [alloc_hooks.c](tests/alloc_hooks.c). The memory probe
-counts live blocks for a complete print statement and an unterminated string.
+counts live blocks for a complete print statement, an unterminated string
+and a syntax error after a partially built program.
 After each baseline run it repeats the case once per allocation, forcing that
 call to fail. Each failure must produce a resource-limit diagnostic and leave
 zero live blocks after cleanup. The report records the number of failure
-points in each probe's stdout. The probe builds the AST directly.
+points in each probe's stdout. The probe uses the real lexer and parser.
 
 GitHub Actions runs the suite for pull requests (including stacked PRs) and
 pushes to main. Jobs cover GCC, Clang and Clang with AddressSanitizer and
@@ -121,8 +155,9 @@ make -B test CC=clang CFLAGS='-std=c11 -Wall -Wextra -Wpedantic -Werror -O1 -g -
 `make test` also runs [tests/runtime.py](tests/runtime.py) and writes
 **build/runtime-results.json** with the input, expected result, actual result and
 status of each case. RUN cases execute correctly, RTE cases check runtime errors,
-LIM cases check limits and cleanup, and CLI cases check the command line.
+LIM cases check limits and cleanup, CLI cases check the command line and E2E cases
+run MiniLang source files through the lexer, parser and runtime.
 
-The runtime cases do not need a parser. [tests/runtime.c](tests/runtime.c) reads
+The RUN, RTE and LIM cases test the runtime without the parser. [tests/runtime.c](tests/runtime.c) reads
 trees in a prefix notation, such as `(let x (+ 1 2))` for `let x = 1 + 2;`. The
 MiniLang lexer supplies the tokens, so error positions refer to the tree file.

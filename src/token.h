@@ -27,6 +27,7 @@ typedef struct {
     size_t count;
 } TokenList;
 
+const char *token_name(TokenKind kind);
 void tokens_free(TokenList *tokens);
 void tokens_print(FILE *stream, const Source *source, const TokenList *tokens);
 
