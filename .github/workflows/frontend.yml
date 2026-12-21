@@ -1,0 +1,38 @@
+name: Frontend checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: GCC
+            compiler: gcc
+            flags: -O2
+          - name: Clang
+            compiler: clang
+            flags: -O2
+          - name: Clang sanitizers
+            compiler: clang
+            flags: -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build and run frontend tests
+        env:
+          CC: ${{ matrix.compiler }}
+          CFLAGS: -std=c11 -Wall -Wextra -Wpedantic -Werror ${{ matrix.flags }}
+          ASAN_OPTIONS: detect_leaks=1
+        run: make test
