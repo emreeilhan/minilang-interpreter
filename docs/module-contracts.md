@@ -88,3 +88,40 @@ Each builder cleans up partial output on failure and transfers ownership of a co
 - Execute `let x = 1; { let x = x + 1; print(x); } print(x);` and expect `2`, then `1` on separate lines.
 - Execute `print(0 && (1 / 0));` and expect `0`. Run `while (1) {}` with a small step budget and expect a resource-limit error.
 - Parse `print(1); let x = ;` and expect a syntax error and empty program output.
+
+### Building and releasing an AST
+
+Start with `Ast ast = {0}`. The parser allocates expressions, statements and
+print items with the helpers in [ast.h](../src/ast.h). Set the union member
+matching the node kind. Use `ast_copy` for identifier slices and decoded string
+bytes. Record the decoded length separately from the quoted source span.
+
+Append fresh statements to `ast.program` or a block with `ast_append_stmt`.
+Append print items with `ast_append_item`. Each list owns its ordering links.
+The runtime iterates from `first` through `next`. Branch and loop bodies point
+to STMT_BLOCK nodes. A missing else is NULL, an empty else is a real block.
+
+Check every allocation result. On NULL, propagate the diagnostic and call
+`ast_free(&ast)` before returning failure. On success the caller owns the tree.
+Do not copy the owning Ast by value or free individual pointers. Each allocation
+is tracked independently of tree edges, so cleanup also covers detached nodes
+and uses constant call-stack space. Destroy runtime bindings before the AST.
+
+For experiments, node_count counts each expression, statement (including
+blocks) and print item once. It excludes the program wrapper and text copies.
+The AST tests build nodes directly. Parser nesting limits and display are
+separate responsibilities.
+
+### AST allocation layout
+
+Each allocation uses one malloc call for a header followed by a payload.
+The header links to the previous allocation. Its max_align_t alignment makes
+the payload suitable for the AST types, including pointers and doubles.
+In C, adding one to a header pointer skips sizeof *entry bytes including
+padding. The builder receives the payload address. Only ast_free passes
+the original header address to free, saving the next link first.
+
+This costs one padded header per allocation. In return, teardown visits
+each allocation once without following expression or statement pointers.
+The deep cleanup test stresses this property only. It does not define the
+nesting depth accepted by the language.

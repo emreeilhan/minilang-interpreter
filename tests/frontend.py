@@ -26,6 +26,8 @@ def case(key, purpose, data, expected=b"", error="", mode="--tokens"):
     else:
         path.write_bytes(data)
     program = "./minilang" if mode == "--tokens" else probe
+    if key.startswith("AST-"):
+        program = "build/test_ast"
     if data is not None and len(data) > limit and mode != "read":
         results.append(dict(id=key, purpose=purpose, mode=mode, path=str(path),
                             input=describe(data), status="SKIP", reason="exceeds source limit"))
@@ -112,6 +114,26 @@ case("SRC-001", "Missing file", None, error=": File error: could not open file.\
 for index, size in enumerate([0, 4095, 4096, 4097, limit - 1, limit, limit + 1], 2):
     data = (b"abcdefghijklmnopqrstuvwxyz" * (size // 26 + 1))[:size]
     case(f"SRC-{index:03}", f"Read {size} bytes", data, data, mode="read")
+
+# All trees are hand-built. Some use the lexer to supply token values.
+case("AST-001", "Names and strings survive token and source cleanup",
+     br'print(score,"ok\n");', b"verified and released\n", mode="ownership")
+for key, mode, purpose in [
+    ("AST-002", "expressions", "2+-3 operand links and operator spans"),
+    ("AST-003", "statements", "Ordered lists and nested blocks without else"),
+    ("AST-004", "partial", "Reject overflowing allocation and destroy unattached node"),
+    ("AST-005", "deep", "Release 100000 nested unary nodes without recursion"),
+]:
+    case(key, purpose, b"", b"verified and released\n", mode=mode)
+
+case("AST-006", "All node kinds and all four span fields", b"",
+     b"verified and released\n", mode="constructors")
+case("AST-007", "Declaration and reassignment with expression and name spans",
+     b"let x = 10;\nx = x + 5;", b"verified and released\n", mode="bindings")
+case("AST-008", "Missing else, empty blocks and nested else block", b"",
+     b"verified and released\n", mode="blocks")
+case("AST-009", "Hand-built print with multiplication under addition",
+     b"print(2 + 3 * 4);", b"verified and released\n", mode="arithmetic")
 
 report = Path("build/frontend-results.json")
 failed = sum(r["status"] == "FAIL" for r in results)
