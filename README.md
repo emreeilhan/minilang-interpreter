@@ -20,6 +20,23 @@ Changes to `main` need a pull request and one teammate’s approval. Link merged
 
 Add or update the root `VERSION` file in the release PR. When that change reaches `main`, GitHub Actions tags the merged commit. For example, `0.1.0` produces `v0.1.0`. Use a new version for each release.
 
+## Command line
+
+| Command | Behavior |
+| --- | --- |
+| `minilang program.ml` | Parse and execute the program |
+| `minilang --tokens program.ml` | Display the tokens |
+| `minilang --ast program.ml` | Display the abstract syntax tree |
+| `minilang --check program.ml` | Check lexical and syntactic validity |
+| `minilang --max-steps N program.ml` | Execute at most N steps. The default is 10,000,000. |
+| `minilang --help` | Display usage |
+
+Exit status is 0 on success and 1 on any error. Program output goes to stdout
+and errors go to stderr.
+
+The indented tree for `--ast` is not implemented yet. Until `src/ast.c` defines
+`ast_print`, [a placeholder](tools/ast_print_stub.c) prints a short notice instead.
+
 ## Frontend development
 
 Run these commands from the repository root with a C11 compiler and Make.
@@ -32,14 +49,14 @@ printf 'let x = 10;\nprint(x + 5);\n' > build/example.ml
 ./minilang --check build/example.ml
 ~~~
 
-The temporary driver in `tools/frontend.c` provides two modes. `--tokens` prints original
+The `--tokens` mode prints original
 lexemes and one EOF row after successful scanning. In string listings, raw
 tabs appear as `\t` and other ASCII control bytes as `\xHH`. Source escapes and
 decoded string values are unchanged. String tokens also store the
 decoded bytes for the parser. The first error goes to stderr with exit status 1.
 `--check` builds the complete AST and exits silently on success. It never
 evaluates expressions or executes statements. Undeclared variables and
-division by zero are runtime concerns. Execution and `--ast` are pending.
+division by zero are runtime concerns.
 
 ### Parsing
 
@@ -115,8 +132,9 @@ tabs and replaces non-printable or non-ASCII bytes with dots for byte alignment.
 
 ### Allocation checks and CI
 
-The memory probe is part of `make test`. Only `build/test_memory` redirects
-project calls to malloc, realloc and free through test wrappers. The probe
+The memory probe is part of `make test`. `build/test_memory` and
+`build/test_runtime` redirect project calls to malloc, realloc and free through
+the wrappers in [alloc_hooks.c](tests/alloc_hooks.c). The memory probe
 counts live blocks for a complete print statement, an unterminated string
 and a syntax error after a partially built program.
 After each baseline run it repeats the case once per allocation, forcing that
@@ -131,3 +149,15 @@ UndefinedBehaviorSanitizer on Linux. To repeat the sanitizer build locally:
 ~~~sh
 make -B test CC=clang CFLAGS='-std=c11 -Wall -Wextra -Wpedantic -Werror -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all'
 ~~~
+
+## Runtime tests
+
+`make test` also runs [tests/runtime.py](tests/runtime.py) and writes
+**build/runtime-results.json** with the input, expected result, actual result and
+status of each case. RUN cases execute correctly, RTE cases check runtime errors,
+LIM cases check limits and cleanup, CLI cases check the command line and E2E cases
+run MiniLang source files through the lexer, parser and runtime.
+
+The RUN, RTE and LIM cases test the runtime without the parser. [tests/runtime.c](tests/runtime.c) reads
+trees in a prefix notation, such as `(let x (+ 1 2))` for `let x = 1 + 2;`. The
+MiniLang lexer supplies the tokens, so error positions refer to the tree file.

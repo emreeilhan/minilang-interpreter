@@ -79,4 +79,7 @@ void ast_append_stmt(StmtList *list, Stmt *stmt);
 void ast_append_item(PrintList *list, PrintItem *item);
 void ast_free(Ast *ast);
 
+// Print the tree with indentation for --ast.
+void ast_print(FILE *stream, const Ast *ast);
+
 #endif
