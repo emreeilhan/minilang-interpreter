@@ -49,6 +49,25 @@ static bool ownership(Ast *ast, const char *path) {
            ast->node_count == 4;
 }
 
+static bool display(Ast *ast, const char *path) {
+    if (!ownership(ast, path)) return false;
+    FILE *out = tmpfile();
+    if (!out) return false;
+    ast_print(out, ast);
+    ast_print(out, ast);
+    rewind(out);
+    const char expected[] = "Program\n  Print\n    Variable score\n    String \"ok\\n\"\n";
+    char actual[sizeof expected - 1];
+    bool ok = true;
+    for (int i = 0; i < 2; i++) {
+        if (fread(actual, 1, sizeof actual, out) != sizeof actual ||
+            memcmp(actual, expected, sizeof actual) != 0) ok = false;
+    }
+    ok = ok && fgetc(out) == EOF && !ferror(out);
+    fclose(out);
+    return ok;
+}
+
 static bool expressions(Ast *ast) {
     Expr *left = ast_expr(ast, EXPR_NUMBER, pos, &error);
     Expr *right = ast_expr(ast, EXPR_NUMBER, (SourceSpan){3,1,1,4}, &error);
@@ -253,6 +272,7 @@ int main(int argc, char **argv) {
     Ast ast = {0};
     bool ok = false;
     if (!strcmp(argv[1], "ownership")) ok = ownership(&ast, argv[2]);
+    else if (!strcmp(argv[1], "display")) ok = display(&ast, argv[2]);
     else if (!strcmp(argv[1], "expressions")) ok = expressions(&ast);
     else if (!strcmp(argv[1], "statements")) ok = statements(&ast);
     else if (!strcmp(argv[1], "partial")) ok = partial(&ast);

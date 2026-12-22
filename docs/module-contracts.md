@@ -149,10 +149,12 @@ Do not copy the owning Ast by value or free individual pointers. Each allocation
 is tracked independently of tree edges, so cleanup also covers detached nodes
 and uses constant call-stack space. Destroy runtime bindings before the AST.
 
-For experiments, node_count counts each expression, statement (including
-blocks) and print item once. It excludes the program wrapper and text copies.
-The AST tests build nodes directly. Parser nesting limits and display are
-separate responsibilities.
+For experiments, use `ast.node_count`. It counts each expression, statement
+(including blocks) and print item once. It excludes the program wrapper and
+text copies. The number of lines in `--ast` can differ because the display
+includes a `Program` heading and shows each expression directly under `Print`.
+For example, `print("x", 1, 2);` has six nodes (one statement, three print
+items and two number expressions) and five display lines.
 
 ### AST allocation layout
 
@@ -178,7 +180,19 @@ returns. The caller still owns the AST.
 ### AST display interface
 
 The CLI calls `ast_print` from [ast.h](../src/ast.h) for `--ast`. It writes the
-indented tree to the given stream and does not change the tree.
+indented tree to the given stream and does not change the tree. It reads only
+the completed AST, so the caller may release the tokens and source first.
+
+The display starts with `Program` and visits children in source order, using
+two spaces per level. Operator names match `--tokens`. The display starts
+with `DBL_DIG` significant digits and increases precision up to
+`DBL_DECIMAL_DIG` when the shorter text would parse as a different `double`.
+This keeps `0.1` short and preserves the difference between `1` and
+`1.0000000000000002`.
+
+Decoded strings appear in quotes. Newlines, tabs, quotes and backslashes
+use MiniLang escapes. Other ASCII control bytes appear as `\xHH` in the
+display. Each item stays on one line.
 
 ### Scopes
 
@@ -192,7 +206,7 @@ The array is simple and makes each loop iteration cheap. Its limitation is that
 lookup time grows with the number of live variables. A hash table would be faster
 for programs with many variables but needs more work on each scope exit.
 
-### Number output
+### Runtime number output
 
 Zero, including negative zero, prints as `0`. Whole numbers with an absolute value
 below 1e21 print all their digits without a decimal point. Other values print with
