@@ -1,0 +1,3 @@
+examples/errors/syntax.ml:4:1: Syntax error: expected ';' after value.
+let count = 3;
+^

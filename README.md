@@ -34,6 +34,13 @@ Add or update the root `VERSION` file in the release PR. When that change reache
 Exit status is 0 on success and 1 on any error. Program output goes to stdout
 and errors go to stderr.
 
+## Examples
+
+[examples](examples/README.md) contains the eight demonstration programs and one
+program for each error category. `make test` runs them through
+[tests/examples.py](tests/examples.py), which compares exit status, stdout and stderr
+with the expected files and writes **build/examples-results.json**.
+
 ## Frontend development
 
 Run these commands from the repository root with a C11 compiler and Make.
