@@ -73,14 +73,15 @@ def main():
         parser.error("--runs must be at least 1")
     raw, details = args.out / "raw.csv", args.out / "environment.json"
     # Compare real locations, because ".." and links can lead out of build/.
-    for path in (raw, details, args.out / "programs"):
-        if args.overwrite and BUILD not in path.resolve().parents:
-            sys.exit(f"--overwrite is only allowed under {BUILD}, but {path} is really "
-                     f"{path.resolve()}. Nothing was measured.")
+    folder = args.out.resolve()
+    if args.overwrite and BUILD not in (folder, *folder.parents):
+        sys.exit(f"--overwrite is only allowed under {BUILD}, but {args.out} is really "
+                 f"{folder}. Nothing was measured.")
     existing = [str(path) for path in (raw, details) if path.exists()]
     if existing and not args.overwrite:
         sys.exit(f"{' and '.join(existing)} already exist. Choose another folder with --out "
                  "or move them first. Nothing was measured.")
+    workloads.refuse_links([raw, details])  # workloads.write checks the programs
 
     # Read the state first, because writing results can modify tracked files.
     info = dict(line.split("=", 1) for line in output("build/bench", "--info").splitlines())

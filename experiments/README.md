@@ -80,8 +80,8 @@ The runner refuses to start if the folder already holds `raw.csv` or
 `environment.json`, so final data cannot be replaced by accident. Without `OUT`,
 results go to `build/experiments`, which Git ignores. Use that for trials. Only trials
 under `build/` replace earlier results. The runner checks the real location of the
-folder and its files, so `..`, links and `--overwrite` cannot reach results anywhere
-else. Commit your changes first, so that
+folder and refuses links in place of `programs/` or any file it writes, so results
+elsewhere cannot be replaced either. Commit your changes first, so that
 `modified_files` is false in the final data.
 
 | File | Content |

@@ -1,5 +1,6 @@
 """Check the benchmark's argument handling and the protection of existing results."""
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -54,27 +55,6 @@ for number, name in enumerate(["raw.csv", "environment.json"], 10):
     if (guarded / "programs").exists():
         sys.exit("The runner must refuse before it writes anything.")
 
-# --overwrite must not reach results outside build/, however the path is written.
-with tempfile.TemporaryDirectory(prefix="guard-", dir="experiments") as outside:
-    outside = Path(outside)
-    for name in ("raw.csv", "environment.json"):
-        shutil.copy(folder / name, outside)
-    links = Path("build/experiments-links")
-    shutil.rmtree(links, ignore_errors=True)
-    (links / "files").mkdir(parents=True)
-    (links / "folder").symlink_to(outside.resolve(), target_is_directory=True)
-    (links / "files/raw.csv").symlink_to((outside / "raw.csv").resolve())
-    for number, (purpose, out) in enumerate([
-        ("--overwrite is refused outside build/", outside),
-        ("--overwrite is refused when .. leaves build/", f"build/../experiments/{outside.name}"),
-        ("--overwrite is refused through a linked folder", links / "folder"),
-        ("--overwrite is refused through a linked result file", links / "files"),
-    ], 12):
-        check(f"BEN-{number:03}", purpose, [*runner, str(out), "--overwrite"], 1,
-              "--overwrite is only allowed under", outside / "raw.csv")
-    if (outside / "programs").exists():
-        sys.exit("The runner must refuse before it writes anything.")
-
 # The guard must still let a trial replace an earlier trial.
 trial = Path("build/experiments-guard-trial")
 shutil.rmtree(trial, ignore_errors=True)
@@ -84,6 +64,45 @@ check("BEN-016", "A trial under build/ can be replaced",
       [*runner, str(trial), "--overwrite"], 0, "", out="This is a trial.")
 if (trial / "raw.csv").read_text() == "old\n":
     sys.exit("The trial was not replaced.")
+
+# No path may lead the runner to files elsewhere, with or without --overwrite.
+with tempfile.TemporaryDirectory(prefix="guard-", dir="experiments") as outside:
+    outside = Path(outside).resolve()
+    for name in ("raw.csv", "environment.json", "programs/A-100.ml"):
+        shutil.copy(folder / name, outside)
+    raw, source = outside / "raw.csv", outside / "A-100.ml"
+    source.write_text("keep\n")
+    links = Path("build/experiments-links")
+    shutil.rmtree(links, ignore_errors=True)
+    links.mkdir()
+    (links / "folder").symlink_to(outside, target_is_directory=True)
+    for name in ("result/raw.csv", "first/programs/A-100.ml", "last/programs/B-100000.ml"):
+        (links / name).parent.mkdir(parents=True)
+        (links / name).symlink_to(raw)
+    (links / "programs").mkdir()
+    (links / "programs/programs").symlink_to(outside, target_is_directory=True)
+    (links / "hard/programs").mkdir(parents=True)
+    os.link(raw, links / "hard/programs/A-100.ml")
+    outer, linked = "--overwrite is only allowed under", "is a link"
+    for number, purpose, out, options, err, unchanged in [
+        (12, "--overwrite outside build/", outside, ["--overwrite"], outer, raw),
+        (13, "--overwrite where .. leaves build/", f"build/../experiments/{outside.name}",
+         ["--overwrite"], outer, raw),
+        (14, "--overwrite through a linked folder", links / "folder", ["--overwrite"], outer, raw),
+        (15, "--overwrite through a linked result file", links / "result", ["--overwrite"],
+         linked, raw),
+        (17, "A linked program file", links / "first", [], linked, raw),
+        (18, "A link in place of the last program file", links / "last", [], linked, raw),
+        (19, "A linked programs folder", links / "programs", [], linked, source),
+        (20, "A hard link in place of a program file", links / "hard", [], linked, raw),
+    ]:
+        check(f"BEN-{number:03}", f"{purpose} is refused", [*runner, str(out), *options], 1,
+              err, unchanged)
+    check("BEN-021", "workloads.py refuses a linked program file on its own",
+          [sys.executable, "-B", "experiments/workloads.py", str(links / "first/programs")], 1,
+          linked, raw)
+    if (outside / "programs").exists() or (links / "last/programs/A-100.ml").exists():
+        sys.exit("The runner must refuse before it writes anything.")
 
 report = Path("build/benchmark-results.json")
 failed = sum(r["status"] == "FAIL" for r in results)

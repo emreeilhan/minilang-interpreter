@@ -46,13 +46,22 @@ def expected(experiment, size):
     return dict(output=str(size * (size - 1) // 2), tokens=36, nodes=20, steps=3 * size + 5)
 
 
+def refuse_links(paths):
+    """Stop if writing to one of the paths would change a file somewhere else."""
+    for path in paths:
+        if path.is_symlink() or path.is_file() and path.stat().st_nlink > 1:
+            sys.exit(f"{path} is a link, so writing to it could replace other data. "
+                     "Remove the link or choose another folder. Nothing was written.")
+
+
 def write(folder):
     """Write every program and return its path by (experiment, size)."""
     folder = Path(folder)
+    paths = {(experiment, size): folder / f"{experiment}-{size}.ml"
+             for experiment, size, *_ in CONDITIONS}
+    refuse_links([folder, *paths.values()])
     folder.mkdir(parents=True, exist_ok=True)
-    paths = {}
-    for experiment, size, *_ in CONDITIONS:
-        paths[experiment, size] = path = folder / f"{experiment}-{size}.ml"
+    for (experiment, size), path in paths.items():
         path.write_text(program(experiment, size))
     return paths
 
