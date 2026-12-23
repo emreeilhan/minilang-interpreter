@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import select
 import subprocess
 import sys
 
@@ -141,10 +142,26 @@ def program(name, source):
     return str(path)
 
 
-help_text = subprocess.run(["./minilang", "--help"], capture_output=True, text=True).stdout
-listed = all(text in help_text for text in ["--tokens", "--ast", "--check", "--max-steps", "--help", "Examples"])
-cli("CLI-001", "Help lists every mode", ["--help"], 0,
-    help_text if listed else "help text with every mode")
+help_text = """Usage: minilang [option] program.ml
+
+Run a program:
+  minilang program.ml       Parse and execute the program
+  --max-steps N             Stop after N execution steps (default 10000000)
+
+Inspect a program without running it:
+  --check                   Report lexical and syntax errors only
+  --tokens                  Display the tokens
+  --ast                     Display the abstract syntax tree
+
+Other:
+  --help                    Display this help
+  --                        End of options, for a file name that starts with -
+
+Examples, from the repository root:
+  ./minilang examples/factorial.ml
+  ./minilang --max-steps 1000 examples/errors/resource_limit.ml
+"""
+cli("CLI-001", "Exact help text on stdout", ["--help"], 0, help_text)
 not_a_limit = "the step limit must be a whole number above 0, not "
 for number, (purpose, args, message) in enumerate([
     ("No arguments", [], "missing source file"),
@@ -168,8 +185,8 @@ text = 'print("early");\n@'
 bad = program("CLI-013.ml", text)
 cli("CLI-013", "A lexical error prevents execution", [bad], 1,
     err=f"{bad}:2:1: Lexical error: unexpected character '@'.\n    2 | @\n      | ^\n", source=text)
-cli("CLI-014", "Single-dash arguments are options, not files", ["-h"], 1,
-    err="minilang: unknown option '-h'.\nTry 'minilang --help' for usage.\n")
+cli("CLI-014", "A single dash starts an option, not a file name", ["-ast"], 1,
+    err="minilang: unknown option '-ast'.\nTry 'minilang --help' for usage.\n")
 text = "\n" * 11 + "\tlet x = 1 / 0;"
 tabbed = program("CLI-015.ml", text)
 cli("CLI-015", "Line number and caret align on a tabbed line", [tabbed], 1,
@@ -183,9 +200,14 @@ def terminal(key, purpose, env, colored):
     command = ["./minilang", bad]
     base = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "TERM")}
     proc = subprocess.run(command, stdout=subprocess.PIPE, stderr=slave, env={**base, **env}, text=True)
+    # Read before closing the slave, because macOS discards unread output on close.
+    # The program has exited, so a short silence means that everything has arrived.
+    received = b""
+    while select.select([master], [], [], 0.2)[0]:
+        received += os.read(master, 4096)
     os.close(slave)
-    proc.stderr = os.read(master, 4096).decode().replace("\r\n", "\n")
     os.close(master)
+    proc.stderr = received.decode().replace("\r\n", "\n")
     red, reset = ("\033[31m", "\033[0m") if colored else ("", "")
     err = (f"{bad}:2:1: {red}Lexical error:{reset} unexpected character '@'.\n"
            f"    2 | @\n      | {red}^{reset}\n")
@@ -197,6 +219,22 @@ if hasattr(os, "openpty"):
     terminal("CLI-016", "Color on an interactive terminal", {"TERM": "xterm"}, True)
     terminal("CLI-017", "NO_COLOR turns color off", {"TERM": "xterm", "NO_COLOR": "1"}, False)
     terminal("CLI-018", "A dumb terminal gets no color", {"TERM": "dumb"}, False)
+
+# Run the examples exactly as the help text prints them.
+shown = [line.split()[1:] for line in help_text.splitlines() if line.startswith("  ./minilang")]
+factorial, limit = Path("examples/factorial"), Path("examples/errors/resource_limit")
+cli("CLI-019", "First help example", shown[0], 0, factorial.with_suffix(".out").read_text())
+cli("CLI-020", "Second help example", shown[1], 1, limit.with_suffix(".out").read_text(),
+    limit.with_suffix(".err").read_text())
+
+cli("CLI-021", "A file name after -- may start with a dash", ["--", "-missing.ml"], 1,
+    err="-missing.ml: File error: could not open file.\n")
+cli("CLI-022", "Options still work before --", ["--tokens", "--", program("CLI-022.ml", "")], 0,
+    "Line     Column   Type           Value\n1        1        EOF\n")
+cli("CLI-023", "Everything after -- is a file name", ["--", "--help"], 1,
+    err="--help: File error: could not open file.\n")
+cli("CLI-024", "-- alone names no file", ["--"], 1,
+    err="minilang: missing source file.\nTry 'minilang --help' for usage.\n")
 
 
 # Real source files through the lexer, parser and runtime

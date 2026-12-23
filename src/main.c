@@ -34,6 +34,7 @@ static void usage(void) {
            "\n"
            "Other:\n"
            "  --help                    Display this help\n"
+           "  --                        End of options, for a file name that starts with -\n"
            "\n"
            "Examples, from the repository root:\n"
            "  ./minilang examples/factorial.ml\n"
@@ -74,15 +75,17 @@ static bool parse_options(int argc, char **argv, Options *options) {
         {"--check", MODE_CHECK}, {"--help", MODE_HELP}
     };
     *options = (Options){MODE_RUN, DEFAULT_MAX_STEPS, NULL};
-    bool has_limit = false;
+    bool has_limit = false, only_files = false;
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
-        if (!strcmp(arg, "--max-steps")) {
+        if (!only_files && !strcmp(arg, "--")) {
+            only_files = true; // the usual way to pass a name that starts with '-'
+        } else if (!only_files && !strcmp(arg, "--max-steps")) {
             if (++i == argc) return usage_error("missing step count after", arg);
             if (!parse_steps(argv[i], &options->max_steps))
                 return usage_error("the step limit must be a whole number above 0, not", argv[i]);
             has_limit = true;
-        } else if (arg[0] == '-') {
+        } else if (!only_files && arg[0] == '-') {
             size_t m = 0, count = sizeof modes / sizeof *modes;
             while (m < count && strcmp(arg, modes[m].name)) m++;
             if (m == count) return usage_error("unknown option", arg);

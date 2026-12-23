@@ -32,8 +32,9 @@ Add or update the root `VERSION` file in the release PR. When that change reache
 | `minilang --help` | Display usage |
 
 Exit status is 0 on success and 1 on any error. Program output goes to stdout
-and errors go to stderr. An argument that starts with `-` is always an option, so
-write `./-name.ml` for a file with such a name.
+and errors go to stderr. An argument that starts with `-` is an option, so a mistyped
+option such as `-ast` is reported instead of being opened as a file. Put `--` before a
+file name that starts with `-`, for example `minilang --check -- -name.ml`.
 
 A source error shows its category, position and line:
 
