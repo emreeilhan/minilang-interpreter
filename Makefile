@@ -25,6 +25,7 @@ build/test_memory build/test_runtime: build/test_%: tests/%.c $(FRONTEND) $(HEAD
 test: minilang $(TESTS)
 	python3 -B tests/frontend.py
 	python3 -B tests/runtime.py
+	python3 -B tests/examples.py
 
 clean:
 	rm -f minilang $(TESTS)
