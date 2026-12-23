@@ -215,3 +215,10 @@ run MiniLang source files through the lexer, parser and runtime.
 The RUN, RTE and LIM cases test the runtime without the parser. [tests/runtime.c](tests/runtime.c) reads
 trees in a prefix notation, such as `(let x (+ 1 2))` for `let x = 1 + 2;`. The
 MiniLang lexer supplies the tokens, so error positions refer to the tree file.
+
+## Benchmarks
+
+`make bench` generates the programs for both experiments and records raw timings in
+**build/experiments**. The [experiment plan](experiments/README.md) explains the
+hypotheses, controls and timing method. `make test` performs one round to check the
+generated programs, their output and their token, node and step counts.
