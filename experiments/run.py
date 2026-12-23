@@ -12,6 +12,7 @@ import sys
 import workloads
 
 SEED = 3005
+BUILD = Path(__file__).resolve().parent.parent / "build"
 COLUMNS = ["experiment", "size", "run", "position", "front_repeats",
            "execute_repeats", "lex_ns", "parse_ns", "execute_ns", "tokens", "ast_nodes",
            "steps", "source_bytes"]
@@ -66,11 +67,16 @@ def main():
     parser.add_argument("--runs", type=int, default=10, help="measurements per condition")
     parser.add_argument("--out", type=Path, default=Path("build/experiments"))
     parser.add_argument("--overwrite", action="store_true",
-                        help="replace existing results, only meant for trials")
+                        help="replace existing results, only allowed for trials under build/")
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be at least 1")
     raw, details = args.out / "raw.csv", args.out / "environment.json"
+    # Compare real locations, because ".." and links can lead out of build/.
+    for path in (raw, details, args.out / "programs"):
+        if args.overwrite and BUILD not in path.resolve().parents:
+            sys.exit(f"--overwrite is only allowed under {BUILD}, but {path} is really "
+                     f"{path.resolve()}. Nothing was measured.")
     existing = [str(path) for path in (raw, details) if path.exists()]
     if existing and not args.overwrite:
         sys.exit(f"{' and '.join(existing)} already exist. Choose another folder with --out "
