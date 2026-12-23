@@ -51,7 +51,9 @@ output never contains color codes. Set `NO_COLOR` or `TERM=dumb` to turn color o
 [examples](examples/README.md) contains the eight demonstration programs and one
 program for each error category. `make test` runs them through
 [tests/examples.py](tests/examples.py), which compares exit status, stdout and stderr
-with the expected files and writes **build/examples-results.json**.
+with the expected files and writes **build/examples-results.json**. A program that runs
+longer than 10 seconds fails. A program without a test case is listed in the report and
+fails the run.
 
 ## Frontend development
 
