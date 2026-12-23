@@ -23,10 +23,19 @@ CASES = [
     ("EXA-013", "errors/resource_limit", "Step limit stops an infinite loop", ["--max-steps", "1000"]),
 ]
 folder = Path("examples")
+TIMEOUT = 10  # seconds, far above the normal run time even with sanitizers
 
 
 def read(path):
     return path.read_text() if path.exists() else ""
+
+
+def run(command):
+    try:
+        proc = subprocess.run(command, capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return dict(exit=None, stdout="", stderr=f"stopped after {TIMEOUT} seconds")
+    return dict(exit=proc.returncode, stdout=proc.stdout, stderr=proc.stderr)
 
 
 results = []
@@ -35,8 +44,7 @@ for key, name, purpose, options in CASES:
     source, err = base.with_suffix(".ml"), read(base.with_suffix(".err"))
     expected = dict(exit=1 if err else 0, stdout=base.with_suffix(".out").read_text(), stderr=err)
     command = ["./minilang", *options, source.as_posix()]
-    proc = subprocess.run(command, capture_output=True, text=True)
-    actual = dict(exit=proc.returncode, stdout=proc.stdout, stderr=proc.stderr)
+    actual = run(command)
     status = "PASS" if actual == expected else "FAIL"
     results.append(dict(id=key, purpose=purpose, command=command, input=read(source),
                         expected=expected, actual=actual, status=status))
@@ -44,16 +52,17 @@ for key, name, purpose, options in CASES:
     if status == "FAIL":
         print("Expected", expected, "Got", actual)
 
-# A program without a case would never be checked.
+# A program without a case would never be checked, so it fails the whole run.
 listed = {folder / (name + ".ml") for _, name, _, _ in CASES}
-unlisted = sorted(str(path) for path in set(folder.rglob("*.ml")) - listed)
+unlisted = sorted(path.as_posix() for path in set(folder.rglob("*.ml")) - listed)
 if unlisted:
-    print("Programs without a test case:", *unlisted)
+    print("[FAIL] Programs without a test case:", *unlisted)
 
 report = Path("build/examples-results.json")
 report.parent.mkdir(exist_ok=True)
 failed = sum(r["status"] == "FAIL" for r in results)
-report.write_text(json.dumps(dict(total=len(results), failed=failed, passed=len(results) - failed,
-                                  cases=results), indent=2) + "\n")
+report.write_text(json.dumps(dict(status="FAIL" if failed or unlisted else "PASS",
+                                  total=len(results), failed=failed, passed=len(results) - failed,
+                                  programs_without_case=unlisted, cases=results), indent=2) + "\n")
 print(f"{len(results) - failed}/{len(results)} passed. Report: {report}")
 sys.exit(int(bool(failed or unlisted)))

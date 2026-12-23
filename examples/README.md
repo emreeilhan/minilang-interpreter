@@ -16,7 +16,7 @@ expected output. `make test` compares all of them.
 | [factorial.ml](factorial.ml) | Variables, multiplication, while loop |
 | [fibonacci.ml](fibonacci.ml) | Repeated assignment and loop execution |
 | [average.ml](average.ml) | Sum and average, accumulation and division |
-| [pattern.ml](pattern.ml) | Nested loops and output |
+| [pattern.ml](pattern.ml) | Nested loops and output. `size` must be a whole number from 1 to 9. |
 | [scope.ml](scope.ml) | Shadowing, outer assignment, local variables |
 | [short_circuit.ml](short_circuit.ml) | Logical operators that avoid an invalid calculation |
 
