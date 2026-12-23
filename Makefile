@@ -30,12 +30,14 @@ build/bench: tools/bench.c $(FRONTEND) $(RUNTIME) $(HEADERS)
 	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) '-DBUILD_FLAGS="$(strip $(CPPFLAGS) $(CFLAGS))"' $(filter %.c,$^) $(LDFLAGS) -o $@ $(LDLIBS)
 
 # For example: make bench RUNS=10 OUT=experiments/results
+# Only trials under build/ may replace earlier results.
 bench: minilang build/bench
-	python3 -B experiments/run.py --runs $(RUNS) --out $(OUT)
+	python3 -B experiments/run.py --runs $(RUNS) --out $(OUT) $(if $(filter build/%,$(OUT)),--overwrite)
 
 test: minilang $(TESTS) build/bench
 	python3 -B tests/frontend.py
-	python3 -B experiments/run.py --runs 1 --out build/experiments-check
+	python3 -B experiments/run.py --runs 1 --out build/experiments-check --overwrite
+	python3 -B tests/benchmark.py
 	python3 -B tests/runtime.py
 
 clean:

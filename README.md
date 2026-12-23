@@ -221,4 +221,6 @@ MiniLang lexer supplies the tokens, so error positions refer to the tree file.
 `make bench` generates the programs for both experiments and records raw timings in
 **build/experiments**. The [experiment plan](experiments/README.md) explains the
 hypotheses, controls and timing method. `make test` performs one round to check the
-generated programs, their output and their token, node and step counts.
+generated programs, their output and their token, node and step counts. It then
+checks argument handling and that existing results are never replaced, and writes
+**build/benchmark-results.json**.

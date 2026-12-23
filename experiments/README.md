@@ -3,8 +3,8 @@
 **Question.** How do source-program size and executed workload affect the time spent
 in lexical analysis, parsing and execution?
 
-This is the plan. Agree on it before collecting the final data, and do not change it
-to fit the results.
+This plan was fixed on 23 December 2026, before the final data was collected. Do not
+change it to fit the results.
 
 ## Hypotheses
 
@@ -43,11 +43,32 @@ during a run. The runner records the processor, system, compiler, flags and comm
   always covers 100,000 iterations.
 - To get the time for one program, divide `lex_ns` and `parse_ns` by `front_repeats`
   and `execute_ns` by `execute_repeats`.
+- Some cleanup belongs to a stage and is timed with it. See the table below.
 - Every measurement is a new process. It runs one warm-up round that is not recorded.
 - Each round visits all six conditions once in a shuffled order with a fixed seed, so
   gradual changes such as heating do not favor one size.
 - Before timing, the runner checks the output of every program. During timing it
   checks the three counts. It stops on any mismatch.
+
+### Memory work inside and outside the timed intervals
+
+| Stage | Timed | Not timed |
+| --- | --- | --- |
+| Lexing | Allocating tokens and decoded strings. Growing the token array, which can copy it and release the old block. | Freeing the finished token list |
+| Parsing | Allocating nodes and copying names and strings | Freeing the finished tree |
+| Execution | Growing the variable array and freeing it at the end of every execution. Allocating and freeing the value buffer of the final `print`. | Nothing else is allocated |
+
+All results of a stage stay in memory until its interval has ended. The execution
+cleanup is part of running a program and happens once per execution, not once per loop
+iteration. Each interval also contains the cost of one clock call.
+
+## Analysis
+
+The final data uses 10 runs per condition. For each condition and stage, report the
+**median** time for one program and the **interquartile range** (IQR), the distance
+between the 25th and 75th percentiles. Both are robust against single slow runs caused
+by other processes. Compute the percentiles with linear interpolation, as in
+`statistics.quantiles(times, n=4, method="inclusive")`. Do not remove outliers.
 
 ## Collect the data
 
@@ -55,9 +76,11 @@ during a run. The runner records the processor, system, compiler, flags and comm
 make -B bench RUNS=10 OUT=experiments/results
 ~~~
 
-At least five runs per condition are required. Without `OUT`, results go to
-`build/experiments`, which Git ignores. Use that for trials. Commit your changes
-first, so that `modified_files` is false in the final data.
+The runner refuses to start if the folder already holds `raw.csv` or
+`environment.json`, so final data cannot be replaced by accident. Without `OUT`,
+results go to `build/experiments`, which Git ignores. Use that for trials. Only trials
+under `build/` replace earlier results. Commit your changes first, so that
+`modified_files` is false in the final data.
 
 | File | Content |
 | --- | --- |
