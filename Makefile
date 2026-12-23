@@ -6,7 +6,10 @@ HEADERS = $(wildcard src/*.h)
 HOOKS = tests/alloc_hooks.h tests/alloc_hooks.c
 TESTS = build/test_parser build/test_frontend build/test_ast build/test_memory build/test_runtime
 
-.PHONY: all test clean
+RUNS = 10
+OUT = build/experiments
+
+.PHONY: all test bench clean
 all: minilang
 
 minilang: src/main.c $(FRONTEND) $(RUNTIME) $(HEADERS)
@@ -22,10 +25,21 @@ build/test_memory build/test_runtime: build/test_%: tests/%.c $(FRONTEND) $(HEAD
 	mkdir -p build
 	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) -include tests/alloc_hooks.h $(filter %.c,$^) $(LDFLAGS) -o $@ $(LDLIBS)
 
-test: minilang $(TESTS)
+build/bench: tools/bench.c $(FRONTEND) $(RUNTIME) $(HEADERS)
+	mkdir -p build
+	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) '-DBUILD_FLAGS="$(strip $(CPPFLAGS) $(CFLAGS))"' $(filter %.c,$^) $(LDFLAGS) -o $@ $(LDLIBS)
+
+# For example: make bench RUNS=10 OUT=experiments/results
+# Only trials under build/ may replace earlier results.
+bench: minilang build/bench
+	python3 -B experiments/run.py --runs $(RUNS) --out $(OUT) $(if $(filter build/%,$(OUT)),--overwrite)
+
+test: minilang $(TESTS) build/bench
 	python3 -B tests/frontend.py
+	python3 -B experiments/run.py --runs 1 --out build/experiments-check --overwrite
+	python3 -B tests/benchmark.py
 	python3 -B tests/runtime.py
 	python3 -B tests/examples.py
 
 clean:
-	rm -f minilang $(TESTS)
+	rm -f minilang $(TESTS) build/bench
