@@ -199,7 +199,7 @@ int main(int argc, char **argv) {
     Diagnostic error;
     Ast ast = {0};
     if (!source_read(path, &source, &error) || !read_tree(&source, &ast, &error)) {
-        diagnostic_print(stderr, path, &error, source.data, source.length);
+        diagnostic_print(stderr, path, &error, source.data, source.length, false);
         ast_free(&ast);
         source_free(&source);
         return 2;
@@ -214,7 +214,7 @@ int main(int argc, char **argv) {
         ok = interpret(&ast, stdout, max_steps, &steps, &error);
         if (!strcmp(mode, "steps")) printf("%llu steps\n", (unsigned long long)steps);
         fflush(stdout);
-        if (!ok) diagnostic_print(stderr, path, &error, source.data, source.length);
+        if (!ok) diagnostic_print(stderr, path, &error, source.data, source.length, false);
     }
     ast_free(&ast);
     source_free(&source);

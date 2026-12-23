@@ -32,7 +32,19 @@ Add or update the root `VERSION` file in the release PR. When that change reache
 | `minilang --help` | Display usage |
 
 Exit status is 0 on success and 1 on any error. Program output goes to stdout
-and errors go to stderr.
+and errors go to stderr. An argument that starts with `-` is always an option, so
+write `./-name.ml` for a file with such a name.
+
+A source error shows its category, position and line:
+
+~~~text
+examples/errors/runtime.ml:5:30: Runtime error: division by zero.
+    5 | print("Cost per item:", cost / items);
+      |                              ^
+~~~
+
+The category and caret are red when stderr is an interactive terminal. Redirected
+output never contains color codes. Set `NO_COLOR` or `TERM=dumb` to turn color off.
 
 ## Examples
 
@@ -188,7 +200,7 @@ inspect the first batch. On a mismatch, the test runner prints the first
 differing line, its expression and both trees.
 
 The shared diagnostic printer takes a path, diagnostic and optional source
-buffer. It prints a bounded excerpt and caret for source errors, preserves
+buffer. It prints the line number, a bounded excerpt and a caret for source errors, preserves
 tabs and replaces non-printable or non-ASCII bytes with dots for byte alignment.
 
 ### Allocation checks and CI
