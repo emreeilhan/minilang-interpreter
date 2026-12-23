@@ -27,7 +27,7 @@ def case(key, purpose, data, expected=b"", error="", mode="--tokens"):
             path.unlink()
     else:
         path.write_bytes(data)
-    program = "./minilang" if mode in ("--tokens", "--check") else probe
+    program = "./minilang" if mode in ("--tokens", "--check", "--ast") else probe
     if mode in ("tree", "locations", "count", "unary-spans"):
         program = "build/test_parser"
     if key.startswith("AST-"):
@@ -174,6 +174,102 @@ case("AST-008", "Missing else, empty blocks and nested else block", b"",
      b"verified and released\n", mode="blocks")
 case("AST-009", "Hand-built print with multiplication under addition",
      b"print(2 + 3 * 4);", b"verified and released\n", mode="arithmetic")
+case("AST-010", "Display the same owned tree twice on a separate stream",
+     br'print(score,"ok\n");', b"verified and released\n", mode="display")
+
+# Check the public display independently of the compact parser probe below.
+case("DSP-001", "Empty program still has a root", b"// empty", b"Program\n", mode="--ast")
+case("DSP-002", "Operator precedence and operand order",
+     b"let x = 2 + 3 * 4; print(-x, (2 + 3) * 4);",
+     b"""Program
+  Declaration x
+    Binary PLUS
+      Number 2
+      Binary STAR
+        Number 3
+        Number 4
+  Print
+    Unary MINUS
+      Variable x
+    Binary STAR
+      Binary PLUS
+        Number 2
+        Number 3
+      Number 4
+""", mode="--ast")
+case("DSP-003", "Distinct branches, missing else and empty blocks",
+     b"while(i<3){if(i){i=i+1;}else{{}}} if(0){}",
+     b"""Program
+  While
+    Binary LESS
+      Variable i
+      Number 3
+    Block
+      If
+        Variable i
+        Then Block
+          Assignment i
+            Binary PLUS
+              Variable i
+              Number 1
+        Else Block
+          Block
+  If
+    Number 0
+    Then Block
+""", mode="--ast")
+case("DSP-004", "Keep decoded escapes and control bytes on one line",
+     br'print("", "a\n\t\"\\", 0.25, "' + b'\t\x01\x7f");',
+     b'Program\n  Print\n    String ""\n    String "a\\n\\t\\"\\\\"\n'
+     b'    Number 0.25\n    String "\\t\\x01\\x7F"\n', mode="--ast")
+case("DSP-005", "Display runtime errors and loops without executing them",
+     b"print(1/0, missing); while(1){}",
+     b"Program\n  Print\n    Binary SLASH\n      Number 1\n      Number 0\n"
+     b"    Variable missing\n  While\n    Number 1\n    Block\n", mode="--ast")
+case("DSP-006", "No partial tree on a later syntax error", b"print(1); let x = ;",
+     error=":1:19: Syntax error: expected an expression.\nprint(1); let x = ;\n                  ^\n",
+     mode="--ast")
+case("DSP-007", "No partial tree on a later lexical error", b"print(1);\n@",
+     error=":2:1: Lexical error: unexpected character '@'.\n@\n^\n", mode="--ast")
+
+deep_blocks = "".join("  " * i + "Block\n" for i in range(1, 129))
+deep_unary = "".join("  " * i + "Unary NOT\n" for i in range(130, 258))
+case("DSP-008", "Display at both independent nesting limits",
+     b"{" * 128 + b"print(" + b"!" * 128 + b"1);" + b"}" * 128,
+     ("Program\n" + deep_blocks + "  " * 129 + "Print\n" + deep_unary +
+      "  " * 258 + "Number 1\n").encode(), mode="--ast")
+case("DSP-009", "Keep both operands even when execution would skip the right one",
+     b"print(0 && (1/0), 1 || missing);",
+     b"""Program
+  Print
+    Binary AND
+      Number 0
+      Binary SLASH
+        Number 1
+        Number 0
+    Binary OR
+      Number 1
+      Variable missing
+""", mode="--ast")
+case("DSP-010", "Distinguish left-associative subtraction from explicit right grouping",
+     b"print(20 - 5 - 3, 20 - (5 - 3));",
+     b"""Program
+  Print
+    Binary MINUS
+      Binary MINUS
+        Number 20
+        Number 5
+      Number 3
+    Binary MINUS
+      Number 20
+      Binary MINUS
+        Number 5
+        Number 3
+""", mode="--ast")
+case("DSP-011", "Keep common decimals short and adjacent doubles distinct",
+     b"print(0.1, 0.2, 0.3, 1, 1.0000000000000002);",
+     b"Program\n  Print\n    Number 0.1\n    Number 0.2\n    Number 0.3\n"
+     b"    Number 1\n    Number 1.0000000000000002\n", mode="--ast")
 
 # These cases inspect real parser output after releasing the source and tokens.
 for key, purpose, expr, tree in [

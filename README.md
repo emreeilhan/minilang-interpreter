@@ -34,9 +34,6 @@ Add or update the root `VERSION` file in the release PR. When that change reache
 Exit status is 0 on success and 1 on any error. Program output goes to stdout
 and errors go to stderr.
 
-The indented tree for `--ast` is not implemented yet. Until `src/ast.c` defines
-`ast_print`, [a placeholder](tools/ast_print_stub.c) prints a short notice instead.
-
 ## Frontend development
 
 Run these commands from the repository root with a C11 compiler and Make.
@@ -47,6 +44,7 @@ make test
 printf 'let x = 10;\nprint(x + 5);\n' > build/example.ml
 ./minilang --tokens build/example.ml
 ./minilang --check build/example.ml
+./minilang --ast build/example.ml
 ~~~
 
 The `--tokens` mode prints original
@@ -57,6 +55,62 @@ decoded bytes for the parser. The first error goes to stderr with exit status 1.
 `--check` builds the complete AST and exits silently on success. It never
 evaluates expressions or executes statements. Undeclared variables and
 division by zero are runtime concerns.
+
+### Reading the AST
+
+`--ast` displays the complete tree without running the program. Each level
+adds two spaces. For example, `print(2 + 3 * 4);` produces
+
+~~~text
+Program
+  Print
+    Binary PLUS
+      Number 2
+      Binary STAR
+        Number 3
+        Number 4
+~~~
+
+The first child of a binary operator is its left operand. Here the right
+operand of `PLUS` is the entire product. An `If` lists its condition first,
+then `Then Block` and, when present, `Else Block`. A `While` lists its
+condition followed by its body. Empty blocks still have a label.
+
+In the following loop, the assignment runs on every iteration. The print
+statement runs only when `i` reaches 1.
+
+~~~text
+let i = 2;
+while (i) {
+    if (i == 1) {
+        print("last");
+    }
+    i = i - 1;
+}
+~~~
+
+In the tree, `Assignment i` and `If` share the same indentation. Only
+`Print` sits inside `Then Block`.
+
+~~~text
+Program
+  Declaration i
+    Number 2
+  While
+    Variable i
+    Block
+      If
+        Binary EQUAL
+          Variable i
+          Number 1
+        Then Block
+          Print
+            String "last"
+      Assignment i
+        Binary MINUS
+          Variable i
+          Number 1
+~~~
 
 ### Parsing
 
