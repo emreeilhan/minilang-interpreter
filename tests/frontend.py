@@ -20,6 +20,16 @@ def describe(data):
     return f"{len(data)} bytes, sha256={hashlib.sha256(data).hexdigest()}"
 
 
+def with_margin(error):
+    """Add the line-number margin to the excerpt and caret lines, if any."""
+    header, *excerpt = error.split("\n", 1)
+    if not excerpt or not excerpt[0]:
+        return error
+    text, caret = excerpt[0].split("\n", 1)
+    line = header.split(":")[1]
+    return f"{header}\n{line:>5} | {text}\n      | {caret}"
+
+
 def case(key, purpose, data, expected=b"", error="", mode="--tokens"):
     path = folder / (key + ".ml")
     if data is None:
@@ -42,7 +52,7 @@ def case(key, purpose, data, expected=b"", error="", mode="--tokens"):
     if mode == "read" and len(data) > limit:
         expected, error = b"", f": Resource-limit error: source exceeds {limit} bytes.\n"
     proc = subprocess.run([program, mode, str(path)], capture_output=True)
-    stderr = (str(path) + error).encode() if error else b""
+    stderr = (str(path) + with_margin(error)).encode() if error else b""
     wanted = (int(bool(error)), expected, stderr)
     actual = (proc.returncode, proc.stdout, proc.stderr)
     if key.startswith("MEM-"):

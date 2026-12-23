@@ -108,7 +108,7 @@ int main(int argc, char **argv) {
     Diagnostic error;
     bool ok = source_read(argv[2], &source, &error) &&
               lex(&source, &tokens, &error) && parse(&source, &tokens, &ast, &error);
-    if (!ok) diagnostic_print(stderr, argv[2], &error, source.data, source.length);
+    if (!ok) diagnostic_print(stderr, argv[2], &error, source.data, source.length, false);
     tokens_free(&tokens);
     source_free(&source);
     // No tree field may borrow token or source storage.

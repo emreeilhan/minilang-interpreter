@@ -57,7 +57,7 @@ int main(int argc, char **argv) {
     Source source;
     Diagnostic error;
     if (!source_read(argv[2], &source, &error)) {
-        diagnostic_print(stderr, argv[2], &error, source.data, source.length);
+        diagnostic_print(stderr, argv[2], &error, source.data, source.length, false);
         return 1;
     }
     bool ok = inspect(&source, argv[1]);

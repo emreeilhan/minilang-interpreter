@@ -1,6 +1,8 @@
 """Run runtime cases on prefix-notation trees and check the command line."""
 import json
+import os
 from pathlib import Path
+import select
 import subprocess
 import sys
 
@@ -140,30 +142,99 @@ def program(name, source):
     return str(path)
 
 
-help_text = subprocess.run(["./minilang", "--help"], capture_output=True, text=True).stdout
-listed = all(mode in help_text for mode in ["--tokens", "--ast", "--check", "--max-steps", "--help"])
-cli("CLI-001", "Help lists every mode", ["--help"], 0,
-    help_text if listed else "help text with every mode")
+help_text = """Usage: minilang [option] program.ml
+
+Run a program:
+  minilang program.ml       Parse and execute the program
+  --max-steps N             Stop after N execution steps (default 10000000)
+
+Inspect a program without running it:
+  --check                   Report lexical and syntax errors only
+  --tokens                  Display the tokens
+  --ast                     Display the abstract syntax tree
+
+Other:
+  --help                    Display this help
+  --                        End of options, for a file name that starts with -
+
+Examples, from the repository root:
+  ./minilang examples/factorial.ml
+  ./minilang --max-steps 1000 examples/errors/resource_limit.ml
+"""
+cli("CLI-001", "Exact help text on stdout", ["--help"], 0, help_text)
+not_a_limit = "the step limit must be a whole number above 0, not "
 for number, (purpose, args, message) in enumerate([
-    ("No arguments", [], "no source file"),
-    ("Unknown option", ["--fast", "a.ml"], "unknown option: --fast"),
-    ("Two modes", ["--ast", "--check", "a.ml"], "choose a single mode"),
-    ("Two files", ["a.ml", "b.ml"], "more than one source file: b.ml"),
-    ("Missing step limit", ["--max-steps"], "--max-steps needs a number"),
-    ("Zero step limit", ["--max-steps", "0", "a.ml"], "invalid step limit: 0"),
-    ("Negative step limit", ["--max-steps", "-5", "a.ml"], "invalid step limit: -5"),
-    ("Step limit with a suffix", ["--max-steps", "10k", "a.ml"], "invalid step limit: 10k"),
-    ("Step limit out of range", ["--max-steps", "9" * 30, "a.ml"], "invalid step limit: " + "9" * 30),
+    ("No arguments", [], "missing source file"),
+    ("Unknown option", ["--fast", "a.ml"], "unknown option '--fast'"),
+    ("Two modes", ["--ast", "--check", "a.ml"], "only one mode is allowed, remove '--check'"),
+    ("Two files", ["a.ml", "b.ml"], "only one source file is allowed, remove 'b.ml'"),
+    ("Missing step limit", ["--max-steps"], "missing step count after '--max-steps'"),
+    ("Zero step limit", ["--max-steps", "0", "a.ml"], not_a_limit + "'0'"),
+    ("Negative step limit", ["--max-steps", "-5", "a.ml"], not_a_limit + "'-5'"),
+    ("Step limit with a suffix", ["--max-steps", "10k", "a.ml"], not_a_limit + "'10k'"),
+    ("Step limit out of range", ["--max-steps", "9" * 30, "a.ml"],
+     not_a_limit + f"'{'9' * 30}'"),
     ("Step limit without execution", ["--check", "--max-steps", "5", "a.ml"],
-     "--max-steps applies only when executing"),
+     "this mode does not run the program, remove '--max-steps'"),
 ], 2):
-    cli(f"CLI-{number:03}", purpose, args, 1, err=f"minilang: {message}\n\nUsage: ...")
+    cli(f"CLI-{number:03}", purpose, args, 1,
+        err=f"minilang: {message}.\nTry 'minilang --help' for usage.\n")
 missing = str(folder / "no-such-file.ml")
 cli("CLI-012", "Missing source file", [missing], 1, err=f"{missing}: File error: could not open file.\n")
 text = 'print("early");\n@'
 bad = program("CLI-013.ml", text)
 cli("CLI-013", "A lexical error prevents execution", [bad], 1,
-    err=f"{bad}:2:1: Lexical error: unexpected character '@'.\n@\n^\n", source=text)
+    err=f"{bad}:2:1: Lexical error: unexpected character '@'.\n    2 | @\n      | ^\n", source=text)
+cli("CLI-014", "A single dash starts an option, not a file name", ["-ast"], 1,
+    err="minilang: unknown option '-ast'.\nTry 'minilang --help' for usage.\n")
+text = "\n" * 11 + "\tlet x = 1 / 0;"
+tabbed = program("CLI-015.ml", text)
+cli("CLI-015", "Line number and caret align on a tabbed line", [tabbed], 1,
+    err=f"{tabbed}:12:12: Runtime error: division by zero.\n"
+        "   12 | \tlet x = 1 / 0;\n      | \t          ^\n", source=text)
+
+
+def terminal(key, purpose, env, colored):
+    """Give the CLI a pseudo-terminal as stderr and look for color codes."""
+    master, slave = os.openpty()
+    command = ["./minilang", bad]
+    base = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "TERM")}
+    proc = subprocess.run(command, stdout=subprocess.PIPE, stderr=slave, env={**base, **env}, text=True)
+    # Read before closing the slave, because macOS discards unread output on close.
+    # The program has exited, so a short silence means that everything has arrived.
+    received = b""
+    while select.select([master], [], [], 0.2)[0]:
+        received += os.read(master, 4096)
+    os.close(slave)
+    os.close(master)
+    proc.stderr = received.decode().replace("\r\n", "\n")
+    red, reset = ("\033[31m", "\033[0m") if colored else ("", "")
+    err = (f"{bad}:2:1: {red}Lexical error:{reset} unexpected character '@'.\n"
+           f"    2 | @\n      | {red}^{reset}\n")
+    passed = (proc.returncode, proc.stdout, proc.stderr) == (1, "", err)
+    record(key, purpose, command, 'print("early");\n@', dict(exit=1, stdout="", stderr=err), proc, passed)
+
+
+if hasattr(os, "openpty"):
+    terminal("CLI-016", "Color on an interactive terminal", {"TERM": "xterm"}, True)
+    terminal("CLI-017", "NO_COLOR turns color off", {"TERM": "xterm", "NO_COLOR": "1"}, False)
+    terminal("CLI-018", "A dumb terminal gets no color", {"TERM": "dumb"}, False)
+
+# Run the examples exactly as the help text prints them.
+shown = [line.split()[1:] for line in help_text.splitlines() if line.startswith("  ./minilang")]
+factorial, limit = Path("examples/factorial"), Path("examples/errors/resource_limit")
+cli("CLI-019", "First help example", shown[0], 0, factorial.with_suffix(".out").read_text())
+cli("CLI-020", "Second help example", shown[1], 1, limit.with_suffix(".out").read_text(),
+    limit.with_suffix(".err").read_text())
+
+cli("CLI-021", "A file name after -- may start with a dash", ["--", "-missing.ml"], 1,
+    err="-missing.ml: File error: could not open file.\n")
+cli("CLI-022", "Options still work before --", ["--tokens", "--", program("CLI-022.ml", "")], 0,
+    "Line     Column   Type           Value\n1        1        EOF\n")
+cli("CLI-023", "Everything after -- is a file name", ["--", "--help"], 1,
+    err="--help: File error: could not open file.\n")
+cli("CLI-024", "-- alone names no file", ["--"], 1,
+    err="minilang: missing source file.\nTry 'minilang --help' for usage.\n")
 
 
 # Real source files through the lexer, parser and runtime
