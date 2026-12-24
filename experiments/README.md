@@ -92,3 +92,28 @@ elsewhere cannot be replaced either. Commit your changes first, so that
 
 Keep every row, including slow ones. `position` is the place of a measurement within
 its round.
+
+## Make the tables and charts
+
+~~~sh
+make results OUT=experiments/results
+~~~
+
+[analyze.py](analyze.py) first checks that every condition has all its runs and the
+expected repetitions and counts. It stops without writing anything if a measurement is
+missing, repeated or malformed. It never changes `raw.csv`, and running it again
+replaces only its own files.
+
+| File | Content |
+| --- | --- |
+| `summary.md` | Tables of median, IQR and growth for both experiments, the counts and the environment |
+| `summary.csv` | The same statistics in nanoseconds for one program, plus quartiles, minimum and maximum |
+| `experiment-a.png`, `experiment-b.png` | Median time by size on logarithmic axes. Linear growth is parallel to the dashed line. |
+| `variation.png` | Every run and the IQR relative to the median of its condition |
+
+**Growth** divides a median by the median of the next smaller size. The sizes differ by
+a factor of ten, so linear growth gives about 10 and a constant time gives about 1.
+
+The charts need [Matplotlib](https://matplotlib.org) 3.7 or newer, for example from
+`python3 -m pip install matplotlib`. The tables need only Python. Run `analyze.py` with
+`--tables-only` to write them without the charts.

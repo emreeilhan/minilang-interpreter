@@ -9,7 +9,7 @@ TESTS = build/test_parser build/test_frontend build/test_ast build/test_memory b
 RUNS = 10
 OUT = build/experiments
 
-.PHONY: all test bench clean
+.PHONY: all test bench results clean
 all: minilang
 
 minilang: src/main.c $(FRONTEND) $(RUNTIME) $(HEADERS)
@@ -34,10 +34,15 @@ build/bench: tools/bench.c $(FRONTEND) $(RUNTIME) $(HEADERS)
 bench: minilang build/bench
 	python3 -B experiments/run.py --runs $(RUNS) --out $(OUT) $(if $(filter build/%,$(OUT)),--overwrite)
 
+# Tables and charts from recorded data. This never changes raw.csv.
+results:
+	python3 -B experiments/analyze.py $(OUT)
+
 test: minilang $(TESTS) build/bench
 	python3 -B tests/frontend.py
 	python3 -B experiments/run.py --runs 1 --out build/experiments-check --overwrite
 	python3 -B tests/benchmark.py
+	python3 -B tests/analysis.py
 	python3 -B tests/runtime.py
 	python3 -B tests/examples.py
 
