@@ -70,19 +70,36 @@ between the 25th and 75th percentiles. Both are robust against single slow runs 
 by other processes. Compute the percentiles with linear interpolation, as in
 `statistics.quantiles(times, n=4, method="inclusive")`. Do not remove outliers.
 
-## Collect the data
+## Final data
+
+The final data is in [results/](results/README.md), together with the findings. It was
+collected once with `make -B bench RUNS=10 OUT=experiments/results`. A later
+[supplementary check](supplementary/README.md) of the repetitions is kept separately.
+
+## Analyze the existing results
+
+This makes the tables and charts again from the final data, without measuring anything:
 
 ~~~sh
-make -B bench RUNS=10 OUT=experiments/results
+make results OUT=experiments/results
 ~~~
 
-The runner refuses to start if the folder already holds `raw.csv` or
-`environment.json`, so final data cannot be replaced by accident. Without `OUT`,
-results go to `build/experiments`, which Git ignores. Use that for trials. Only trials
-under `build/` replace earlier results. The runner checks the real location of the
+## Run the experiment again
+
+New measurements go to a separate folder, which Git ignores:
+
+~~~sh
+make -B bench RUNS=10 OUT=build/recheck
+make results OUT=build/recheck
+~~~
+
+`OUT=experiments/results` does not start new measurements. The runner refuses to start if
+the folder already holds `raw.csv` or `environment.json`, so the final data cannot be
+replaced by accident. Without `OUT`, results go to `build/experiments`. Only folders under
+`build/` replace earlier results. The runner checks the real location of the
 folder and refuses links in place of `programs/` or any file it writes, so results
-elsewhere cannot be replaced either. Commit your changes first, so that
-`modified_files` is false in the final data.
+elsewhere cannot be replaced either. `modified_files` in `environment.json` tells whether
+the checkout had uncommitted changes.
 
 | File | Content |
 | --- | --- |
@@ -93,11 +110,7 @@ elsewhere cannot be replaced either. Commit your changes first, so that
 Keep every row, including slow ones. `position` is the place of a measurement within
 its round.
 
-## Make the tables and charts
-
-~~~sh
-make results OUT=experiments/results
-~~~
+## Tables and charts
 
 [analyze.py](analyze.py) first checks that every condition has all its runs, and that
 repetitions, counts, source sizes and positions match the plan. It stops without
@@ -110,7 +123,7 @@ compiler appear as a note in `summary.md`.
 | --- | --- |
 | `summary.md` | Tables of median, IQR and growth for both experiments, the counts and the environment |
 | `summary.csv` | The same statistics in nanoseconds for one program, plus quartiles, minimum and maximum |
-| `experiment-a.png`, `experiment-b.png` | Median time by size on logarithmic axes. Linear growth is parallel to the dashed line. |
+| `experiment-a.png`, `experiment-b.png` | Median time by size on logarithmic axes. Linear growth is parallel to the dotted line. |
 | `variation.png` | Every run and the IQR relative to the median of its condition |
 
 **Growth** divides a median by the median of the next smaller size. The sizes differ by

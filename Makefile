@@ -29,7 +29,7 @@ build/bench: tools/bench.c $(FRONTEND) $(RUNTIME) $(HEADERS)
 	mkdir -p build
 	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) '-DBUILD_FLAGS="$(strip $(CPPFLAGS) $(CFLAGS))"' $(filter %.c,$^) $(LDFLAGS) -o $@ $(LDLIBS)
 
-# For example: make bench RUNS=10 OUT=experiments/results
+# For example: make bench RUNS=10 OUT=build/recheck
 # Only trials under build/ may replace earlier results.
 bench: minilang build/bench
 	python3 -B experiments/run.py --runs $(RUNS) --out $(OUT) $(if $(filter build/%,$(OUT)),--overwrite)
