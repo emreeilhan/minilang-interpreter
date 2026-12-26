@@ -93,6 +93,8 @@ elsewhere cannot be replaced either. Commit your changes first, so that
 Keep every row, including slow ones. `position` is the place of a measurement within
 its round.
 
+The final data is in [results/](results/README.md), together with the findings.
+
 ## Make the tables and charts
 
 ~~~sh
