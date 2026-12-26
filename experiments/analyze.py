@@ -15,6 +15,10 @@ import workloads
 
 PLANNED_RUNS = 10
 MINIMUM_RUNS = 5  # required by the assignment
+MATPLOTLIB = (3, 7)  # first version that can place a legend outside the axes
+INPUTS = ["raw.csv", "environment.json"]
+OUTPUTS = ["summary.csv", "summary.md", "experiment-a.png", "experiment-b.png", "variation.png"]
+SETUP = ["commit", "processor", "system", "machine", "compiler", "flags"]
 STAGES = [("Lexing", "lex_ns", "front_repeats"), ("Parsing", "parse_ns", "front_repeats"),
           ("Execution", "execute_ns", "execute_repeats")]
 EXPERIMENTS = {"A": ("source size", "Assignments"), "B": ("loop workload", "Loop iterations")}
@@ -27,34 +31,48 @@ def read(folder):
     raw, details = folder / "raw.csv", folder / "environment.json"
     try:
         environment = json.loads(details.read_text())
-        runs = environment["runs"] = int(environment["runs"])
+        runs = environment["runs"]
         with open(raw, newline="") as file:
             lines = list(csv.reader(file))
     except (OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(f"{folder}: could not read the results. {type(error).__name__}: {error}")
+    if type(runs) is not int:  # isinstance would also accept true
+        sys.exit(f"{details}: runs must be a whole number, not {runs!r}")
     if not lines or lines[0] != COLUMNS:
         sys.exit(f"{raw}: expected the columns {', '.join(COLUMNS)}")
 
     conditions = {(experiment, size): [] for experiment, size, *_ in workloads.CONDITIONS}
     for number, line in enumerate(lines[1:], 2):
         try:
+            # int alone would also accept a sign, spaces and underscores.
+            if len(line) != len(COLUMNS) or not all(v.isascii() and v.isdigit() for v in line[1:]):
+                raise ValueError
             row = dict(zip(COLUMNS, [line[0], *map(int, line[1:])]))
-            if len(line) != len(COLUMNS) or min(row[time] for _, time, _ in STAGES) <= 0:
+            if min(row[time] for _, time, _ in STAGES) == 0:
                 raise ValueError
             conditions[row["experiment"], row["size"]].append(row)
-        except (ValueError, IndexError, KeyError):
+        except (ValueError, KeyError):
             sys.exit(f"{raw}:{number}: not a valid measurement: {','.join(line)}")
 
     for experiment, size, front, execute in workloads.CONDITIONS:
         rows, name = conditions[experiment, size], f"{raw}: experiment {experiment}, size {size}"
-        if sorted(row["run"] for row in rows) != list(range(1, runs + 1)):
+        if len(rows) != runs or {row["run"] for row in rows} != set(range(1, len(rows) + 1)):
             sys.exit(f"{name}: expected runs 1 to {runs} exactly once, got {len(rows)} rows")
-        wanted = workloads.expected(experiment, size)
+        counts = workloads.expected(experiment, size)
+        wanted = dict(front_repeats=front, execute_repeats=execute, tokens=counts["tokens"],
+                      ast_nodes=counts["nodes"], steps=counts["steps"],
+                      source_bytes=len(workloads.program(experiment, size)))
         for row in rows:
-            if [row["front_repeats"], row["execute_repeats"], row["tokens"], row["ast_nodes"],
-                    row["steps"]] != [front, execute, wanted["tokens"], wanted["nodes"],
-                                      wanted["steps"]]:
-                sys.exit(f"{name}: run {row['run']} has unexpected repeats or counts")
+            for column, value in wanted.items():
+                if row[column] != value:
+                    sys.exit(f"{name}: run {row['run']} has {column} {row[column]}, "
+                             f"expected {value}")
+    for run in range(1, runs + 1):
+        order = sorted(r["position"] for rows in conditions.values() for r in rows
+                       if r["run"] == run)
+        if order != list(range(1, len(conditions) + 1)):
+            sys.exit(f"{raw}: run {run} has positions {order}, expected 1 to {len(conditions)} "
+                     "exactly once")
     if runs < MINIMUM_RUNS:
         sys.exit(f"{raw}: {runs} runs per condition are too few. Record at least {MINIMUM_RUNS}.")
     return environment, conditions
@@ -86,6 +104,10 @@ def notes(environment):
         yield f"The plan asks for {PLANNED_RUNS} runs, but this data has {environment['runs']}."
     if environment.get("modified_files") is not False:
         yield "The recorded commit does not fully describe the measured source code."
+    missing = [key for key in SETUP
+               if str(environment.get(key) or "unknown").strip() in ("", "unknown")]
+    if missing:
+        yield f"The environment does not record: {', '.join(missing)}."
 
 
 def markdown(environment, conditions, summary):
@@ -119,33 +141,50 @@ def markdown(environment, conditions, summary):
     return "\n".join(lines) + "\n"
 
 
-def charts(folder, conditions, summary):
-    import matplotlib
-    matplotlib.use("Agg")
-    from matplotlib import pyplot as plt
+def load_pyplot():
+    """Return pyplot, or stop if it is missing or too old. Call this before writing."""
+    try:
+        import matplotlib
+        found = f"found {matplotlib.__version__}"
+        if getattr(matplotlib, "__version_info__", (0,)) >= MATPLOTLIB:
+            matplotlib.use("Agg")
+            from matplotlib import pyplot
+            return pyplot
+    except ImportError as error:
+        found = str(error)
+    sys.exit(f"The charts need Matplotlib {'.'.join(map(str, MATPLOTLIB))} or newer ({found}). "
+             "Run: python3 -m pip install --upgrade matplotlib\n"
+             "Use --tables-only to write just the tables. Nothing was written.")
 
+
+def charts(plt, folder, conditions, summary):
     plt.rcParams.update({
         "font.size": 9, "axes.titlesize": 10, "axes.titlelocation": "left",
         "axes.edgecolor": "#9c9c9c", "axes.spines.top": False, "axes.spines.right": False,
         "axes.grid": True, "axes.axisbelow": True, "grid.color": "#e6e6e6",
         "text.color": "#191919", "axes.labelcolor": "#666666",
         "xtick.color": "#666666", "ytick.color": "#666666", "legend.frameon": False})
-    # Markers differ too, so the stages stay apart in a grayscale print.
-    styles = dict(zip([stage for stage, *_ in STAGES],
-                      [("#257de0", "o"), ("#f47230", "s"), ("#00b894", "^")]))
+    # Markers differ too, so the stages stay apart in a grayscale print. In experiment B
+    # lexing and parsing nearly coincide. Parsing is drawn on top as a dashed line with
+    # hollow markers, so the lexing line stays visible through it.
+    styles = dict(zip([stage for stage, *_ in STAGES], [
+        ("#257de0", "o", dict(markersize=6)),
+        ("#f47230", "s", dict(markersize=10, linestyle="--", markerfacecolor="none",
+                              markeredgewidth=1.5)),
+        ("#00b894", "^", dict(markersize=8))]))
 
     for experiment, (title, label) in EXPERIMENTS.items():
         figure, axes = plt.subplots(figsize=(6.5, 3.8), layout="constrained")
-        for stage, (color, marker) in styles.items():
+        for stage, (color, marker, look) in styles.items():
             rows = [r for r in summary if (r["experiment"], r["stage"]) == (experiment, stage)]
             sizes, medians = [r["size"] for r in rows], [r["median_ns"] / 1000 for r in rows]
             axes.plot(sizes, medians, color=color, marker=marker, label=stage, linewidth=2,
-                      markersize=8, markeredgecolor="white")
+                      **look)
         # On two logarithmic axes, linear growth is parallel to this line.
         start = 2 * max(r["median_ns"] / 1000 for r in summary
                         if (r["experiment"], r["size"]) == (experiment, sizes[0]))
         axes.plot(sizes, [start * size / sizes[0] for size in sizes], color="#9c9c9c",
-                  linewidth=1, linestyle="--", label="Linear growth")
+                  linewidth=1, linestyle=":", label="Linear growth")
         axes.set(xscale="log", yscale="log", xlabel=label, ylabel="Time for one program (µs)",
                  title=f"Experiment {experiment}: {title}, median of {rows[0]['runs']} runs")
         axes.set_xticks(sizes, [f"{size:,}" for size in sizes])
@@ -186,15 +225,10 @@ def main():
     parser.add_argument("--tables-only", action="store_true", help="skip the charts")
     args = parser.parse_args()
     folder = args.folder
+    # An input that links to an output would lose its data, just like the reverse.
+    workloads.refuse_links(folder / name for name in INPUTS + OUTPUTS)
     environment, conditions = read(folder)
-    if not args.tables_only:
-        try:
-            import matplotlib  # noqa: F401
-        except ImportError:
-            sys.exit("The charts need Matplotlib 3.7 or newer: python3 -m pip install matplotlib\n"
-                     "Use --tables-only to write just the tables. Nothing was written.")
-    workloads.refuse_links(folder / name for name in (
-        "summary.csv", "summary.md", "experiment-a.png", "experiment-b.png", "variation.png"))
+    plt = None if args.tables_only else load_pyplot()
 
     summary = summarize(conditions)
     with open(folder / "summary.csv", "w", newline="") as file:
@@ -203,8 +237,8 @@ def main():
         writer.writerows(summary)
     (folder / "summary.md").write_text(markdown(environment, conditions, summary),
                                        encoding="utf-8")
-    if not args.tables_only:
-        charts(folder, conditions, summary)
+    if plt:
+        charts(plt, folder, conditions, summary)
     for note in notes(environment):
         print(f"Note: {note}")
     print(f"Summary of {environment['runs']} runs per condition in {folder}")

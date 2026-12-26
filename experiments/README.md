@@ -99,10 +99,12 @@ its round.
 make results OUT=experiments/results
 ~~~
 
-[analyze.py](analyze.py) first checks that every condition has all its runs and the
-expected repetitions and counts. It stops without writing anything if a measurement is
-missing, repeated or malformed. It never changes `raw.csv`, and running it again
-replaces only its own files.
+[analyze.py](analyze.py) first checks that every condition has all its runs, and that
+repetitions, counts, source sizes and positions match the plan. It stops without
+writing anything if a measurement is missing, repeated or malformed, or if one of the
+input or output files is a link. It never changes `raw.csv` or `environment.json`, and
+running it again replaces only its own files. Missing details about the computer or the
+compiler appear as a note in `summary.md`.
 
 | File | Content |
 | --- | --- |
@@ -115,5 +117,6 @@ replaces only its own files.
 a factor of ten, so linear growth gives about 10 and a constant time gives about 1.
 
 The charts need [Matplotlib](https://matplotlib.org) 3.7 or newer, for example from
-`python3 -m pip install matplotlib`. The tables need only Python. Run `analyze.py` with
-`--tables-only` to write them without the charts.
+`python3 -m pip install matplotlib`. The version is checked before anything is written.
+The tables need only Python. Run `analyze.py` with `--tables-only` to write them without
+the charts.

@@ -250,4 +250,4 @@ checks argument handling and that existing results are never replaced, and write
 `make results` turns recorded data into summary tables and charts.
 [tests/analysis.py](tests/analysis.py) checks the statistics against values calculated by
 hand and writes **build/analysis-results.json**. Its chart case is marked SKIP when
-Matplotlib is not installed.
+Matplotlib is not installed or older than 3.7.
