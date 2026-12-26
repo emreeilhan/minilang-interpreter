@@ -2,6 +2,9 @@
 
 The CS3005 Systems Programming term project is to build a command-line interpreter for MiniLang in C. The lexer turns a source file into tokens, the parser builds an abstract syntax tree (AST), and the interpreter executes the AST.
 
+Start with the [MiniLang language guide](docs/language-guide.md) to run a first
+program and explore operators, scope, output and limits.
+
 ## Team responsibilities
 
 | Owner | Development | Testing and report |
