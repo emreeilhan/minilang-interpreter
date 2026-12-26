@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="276" viewBox="0 32 900 276" role="img" aria-labelledby="title desc">
+  <title id="title">The variable array during the first loop iteration</title>
+  <desc id="desc">Before the loop the array holds n = 2 and total = 0, and the current scope starts at index 0. After the inner declaration it also holds a local n = 10 at index 2, where the current scope starts. After the block the local n is gone, total is 10 and the scope starts at index 0 again.</desc>
+  <rect y="32" width="900" height="276" fill="white"/>
+  <path d="M320 40V300M610 40V300" stroke="#b8b8b8" stroke-width="1.5"/>
+  <g font-family="Times New Roman, serif" text-anchor="middle" fill="#000000" font-size="24">
+    <g font-weight="bold">
+      <text x="185" y="58">Before the loop</text>
+      <text x="475" y="58">After let n = n * 5;</text>
+      <text x="765" y="58">After the block</text>
+    </g>
+    <g stroke="#333333" stroke-width="2">
+      <g fill="white">
+        <rect x="110" y="130" width="150" height="50"/><rect x="110" y="180" width="150" height="50"/>
+        <rect x="400" y="130" width="150" height="50"/><rect x="400" y="180" width="150" height="50"/>
+        <rect x="690" y="130" width="150" height="50"/><rect x="690" y="180" width="150" height="50"/>
+      </g>
+      <g fill="none" stroke-dasharray="6 5">
+        <rect x="110" y="80" width="150" height="50"/><rect x="690" y="80" width="150" height="50"/>
+      </g>
+      <rect x="400" y="80" width="150" height="50" fill="#111111"/>
+    </g>
+    <text x="185" y="163">total = 0</text><text x="185" y="213">n = 2</text>
+    <text x="475" y="113" fill="white">n = 10</text>
+    <text x="475" y="163">total = 0</text><text x="475" y="213">n = 2</text>
+    <text x="765" y="163">total = 10</text><text x="765" y="213">n = 2</text>
+    <g font-size="20" fill="#444444">
+      <text x="92" y="112">2</text><text x="92" y="162">1</text><text x="92" y="212">0</text>
+      <text x="382" y="112">2</text><text x="382" y="162">1</text><text x="382" y="212">0</text>
+      <text x="672" y="112">2</text><text x="672" y="162">1</text><text x="672" y="212">0</text>
+    </g>
+    <g font-size="20">
+      <text x="185" y="268">count = 2</text><text x="185" y="298">scope_start = 0</text>
+      <text x="475" y="268">count = 3</text><text x="475" y="298">scope_start = 2</text>
+      <text x="765" y="268">count = 2</text><text x="765" y="298">scope_start = 0</text>
+    </g>
+  </g>
+</svg>
