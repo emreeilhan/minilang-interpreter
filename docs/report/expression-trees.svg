@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="352" viewBox="0 0 900 352" role="img" aria-labelledby="title desc">
+  <title id="title">How parentheses change the two subtraction nodes</title>
+  <desc id="desc">On the left, subtract 2 times 3 from n and then subtract 1. On the right, subtract 1 from 2 times 3 before subtracting that result from n.</desc>
+  <rect width="900" height="352" fill="white"/>
+  <path d="M450 8V334" stroke="#b8b8b8" stroke-width="1.5"/>
+  <g font-family="Times New Roman, serif" text-anchor="middle" fill="#000000" font-size="26">
+    <g font-weight="bold">
+      <text x="225" y="32">n − 2 × 3 − 1</text>
+      <text x="675" y="32">n − (2 × 3 − 1)</text>
+    </g>
+    <g fill="none" stroke="#333333" stroke-width="3">
+      <path d="M137 153L225 79L353 153 M58 227L137 153L217 227 M154 301L217 227L280 301"/>
+      <path d="M547 153L675 79L763 153 M683 227L763 153L842 227 M620 301L683 227L746 301"/>
+    </g>
+    <g fill="#111111">
+      <circle cx="225" cy="79" r="25"/><circle cx="137" cy="153" r="25"/>
+      <circle cx="217" cy="227" r="25"/><circle cx="675" cy="79" r="25"/>
+      <circle cx="763" cy="153" r="25"/><circle cx="683" cy="227" r="25"/>
+    </g>
+    <g fill="white" font-size="34">
+      <text x="225" y="90">−</text><text x="137" y="164">−</text>
+      <text x="217" y="238">×</text><text x="675" y="90">−</text>
+      <text x="763" y="164">−</text><text x="683" y="238">×</text>
+    </g>
+    <g fill="white" stroke="#333333" stroke-width="2">
+      <rect x="326" y="131" width="54" height="44"/><rect x="31" y="205" width="54" height="44"/>
+      <rect x="127" y="279" width="54" height="44"/><rect x="253" y="279" width="54" height="44"/>
+      <rect x="520" y="131" width="54" height="44"/><rect x="815" y="205" width="54" height="44"/>
+      <rect x="593" y="279" width="54" height="44"/><rect x="719" y="279" width="54" height="44"/>
+    </g>
+    <text x="353" y="162">1</text><text x="58" y="236" font-style="italic">n</text>
+    <text x="154" y="310">2</text><text x="280" y="310">3</text>
+    <text x="547" y="162" font-style="italic">n</text><text x="842" y="236">1</text>
+    <text x="620" y="310">2</text><text x="746" y="310">3</text>
+  </g>
+</svg>
