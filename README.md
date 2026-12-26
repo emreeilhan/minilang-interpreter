@@ -176,7 +176,7 @@ standard C numeric locale. Free the token list before releasing the source.
 
 ### Frontend test report
 
-Run **make test** with Python 3.7+ installed. The interpreter and the test
+Run **make test** with Python 3.8+ installed. The interpreter and the test
 probes are C11 programs. Python checks the exit code, stdout and stderr of
 each case. Memory probe counts are checked against a minimum of 100. The frontend
 probe checks decoded values,
@@ -246,3 +246,8 @@ hypotheses, controls and timing method. `make test` performs one round to check 
 generated programs, their output and their token, node and step counts. It then
 checks argument handling and that existing results are never replaced, and writes
 **build/benchmark-results.json**.
+
+`make results` turns recorded data into summary tables and charts.
+[tests/analysis.py](tests/analysis.py) checks the statistics against values calculated by
+hand and writes **build/analysis-results.json**. Its chart case is marked SKIP when
+Matplotlib is not installed or older than 3.7.

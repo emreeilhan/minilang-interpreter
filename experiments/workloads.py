@@ -47,10 +47,10 @@ def expected(experiment, size):
 
 
 def refuse_links(paths):
-    """Stop if writing to one of the paths would change a file somewhere else."""
+    """Stop if two paths could be the same file, so writing one could change the other."""
     for path in paths:
         if path.is_symlink() or path.is_file() and path.stat().st_nlink > 1:
-            sys.exit(f"{path} is a link, so writing to it could replace other data. "
+            sys.exit(f"{path} is a link, so writing could replace other data. "
                      "Remove the link or choose another folder. Nothing was written.")
 
 
