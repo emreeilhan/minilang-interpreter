@@ -21,13 +21,13 @@ All runs used one computer, one binary and the same compiler flags (GCC 13.3, `-
 
 ### Why we measured this way
 
-**Separate stages.** The [timing program](../../tools/bench.c) reads a monotonic clock around each stage. A single total would hide which stage grows. Reading the file, freeing the results and writing measurements stay outside the intervals.
+**Separate stages.** The [timing program](../../tools/bench.c) reads a monotonic clock around each stage. A single total would hide which stage grows. Reading the file, writing the measurements and freeing the finished tokens and tree are not timed. Execution time includes the final `print`, which writes to a temporary file, and the release of the runtime environment, because both are part of every program run.
 
-**Repetition within one interval.** Lexing the small loop program takes about one microsecond. At this scale, the clock call itself and brief interruptions would weigh heavily. We repeat short stages and divide the interval by the number of repetitions. The shortest recorded interval was 0.19 ms.
+**Repetition within one interval.** Lexing the small loop program takes about one microsecond. At this scale, the clock call itself and brief interruptions would weigh heavily. We repeat short stages and divide the interval by the number of repetitions. Experiment A repeats every stage 100, 10 and 1 times from the smallest to the largest program. Experiment B repeats lexing and parsing 1,000 times at every size and execution 100, 10 and 1 times. The shortest recorded interval was 0.19 ms.
 
 **Ten runs in shuffled rounds.** Each run is a new process with an unrecorded warm-up. Every round visits all six conditions once in a new order, so a gradual change of the computer does not favor one size.
 
-**Median and interquartile range (IQR).** An interruption can make a run much slower but not much faster, so we expected occasional high outliers. The median and the IQR are less sensitive to them than the mean and the standard deviation. We kept all 60 measurements, including the slow ones.
+**Median and interquartile range (IQR).** An interruption can make a run much slower but not much faster, so we expected occasional high outliers. The median and the IQR are less sensitive to them than the mean and the standard deviation. Quartiles use the inclusive method, which treats the fastest and slowest runs as the ends of the range and interpolates linearly between runs. We kept all 60 measurements, including the slow ones.
 
 ## Results
 
@@ -69,13 +69,13 @@ Execution grew 9.9 and 9.8 times for ten times the iterations, and one step cost
 
 A source statement is scanned and parsed once, so adding statements adds work to every stage. A loop iteration adds no tokens and no nodes. It only visits the existing tree again, at three steps per iteration.
 
-The cost of preparing the loop program is about 1.6 µs, the time of 25 iterations. Beyond that point execution dominates, and at 100,000 iterations it accounts for more than 99.9% of the measured time. Improving the lexer or parser would therefore help long programs that run once, while programs with long loops would benefit almost only from faster execution.
+Preparing the loop program costs about 1.6 µs and one iteration about 62 ns. Dividing these medians suggests that execution overtakes preparation after roughly 25 iterations. This is an estimate and not a measured crossover, since our smallest program runs 1,000 iterations. At 100,000 iterations, execution accounts for more than 99.9% of the measured time. Improving the lexer or parser would therefore help long programs that run once, while programs with long loops would benefit almost only from faster execution.
 
 ## Deviations and variation
 
 Exactly linear growth would give the same cost per token, node or step at every size. In Experiment A, the cost per token rose from 28.0 to 35.2 ns between 1,000 and 10,000 assignments, while the cost per node fell from 33.2 to 29.1 ns. The cost per step rose from 20.5 to 23.7 ns.
 
-Our design offers one possible explanation. To keep the total work per interval equal, we processed the three programs 100, 10 and 1 times. Size and repetitions therefore changed together. After seeing the results, we ran a [supplementary check](../../experiments/supplementary/README.md) with 60 further measurements, which are kept apart from the final data.
+Our design offers one possible explanation. The repetitions decrease from 100 to 1 as the source grows, so size and repetitions changed together. After seeing the results, we ran a [supplementary check](../../experiments/supplementary/README.md) with 60 further measurements, which are kept apart from the final data.
 
 *Supplementary check: median cost per unit over 15 runs.*
 
@@ -106,7 +106,7 @@ A follow-up study should use the same number of repetitions for all sizes, more 
 
 ## Reproducing the results
 
-The [final data](../../experiments/results/README.md) contains all 60 raw measurements, the measured programs and the recorded environment. From the repository root, `make results OUT=experiments/results` recalculates the tables and charts. New measurements go to a separate folder:
+The [final data](../../experiments/results/README.md) contains all 60 raw measurements, the measured programs and the recorded environment. It was measured at commit [6213c60](https://github.com/emreeilhan/minilang-interpreter/commit/6213c60ede7e0a2e6db57438447d14fe6c6495ce) without uncommitted changes. From the repository root, `make results OUT=experiments/results` recalculates the tables and charts, which requires Matplotlib 3.7 or newer. New measurements go to a separate folder:
 
 ~~~sh
 make -B bench RUNS=10 OUT=build/recheck
