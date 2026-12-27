@@ -57,17 +57,17 @@ Every stage grows with the source, as each assignment adds six tokens, four node
 
 | Iterations | Lexing (µs) | Parsing (µs) | Execution (µs) | Steps |
 | ---: | ---: | ---: | ---: | ---: |
-| 1,000 | 0.96 (0.03) | 0.60 (0.03) | 63.85 (0.70) | 3,005 |
-| 10,000 | 0.97 (0.05) | 0.62 (0.07) | 634.04 (9.84) | 30,005 |
-| 100,000 | 0.97 (0.05) | 0.59 (0.09) | 6,208.96 (77.95) | 300,005 |
+| 1,000 | 0.958 (0.026) | 0.600 (0.033) | 63.85 (0.70) | 3,005 |
+| 10,000 | 0.970 (0.051) | 0.617 (0.073) | 634.04 (9.84) | 30,005 |
+| 100,000 | 0.968 (0.051) | 0.590 (0.093) | 6,208.96 (77.95) | 300,005 |
 
-*Medians of ten runs with the IQR in parentheses.*
+*Medians of ten runs with IQRs in parentheses. Percentages use unrounded medians.*
 
-Execution grew 9.9 and 9.8 times for ten times the iterations, and one step cost about 21 ns at every size. All three programs have 36 tokens and 20 AST nodes. The highest median is only 1.3% above the lowest for lexing and 4.7% for parsing. Both differences are smaller than the IQR of that stage at every size. Both hypotheses are supported.
+For each tenfold increase in iterations, execution time grew by a factor of 9.9 and then 9.8. Each step cost about 21 ns. The highest median exceeded the lowest by 1.3% for lexing and 4.7% for parsing. Both differences were smaller than the corresponding IQRs at every size. These results support both hypotheses for B.
 
 ### What the two experiments show together
 
-A source statement is scanned and parsed once, so adding statements adds work to every stage. A loop iteration adds no tokens and no nodes. It only visits the existing tree again, at three steps per iteration.
+Each extra assignment in A adds work to all three stages. In B the tree stays at 20 nodes and the token count at 36. The [loop](../../experiments/results/programs/B-1000.ml) takes `3n + 5` steps for `n` iterations. Each iteration costs one condition check and two assignments. The five fixed steps are two declarations, entry into `while`, the final false check and `print`.
 
 Preparing the loop program costs about 1.6 µs and one iteration about 62 ns. Dividing these medians suggests that execution overtakes preparation after roughly 25 iterations. This is an estimate and not a measured crossover, since our smallest program runs 1,000 iterations. At 100,000 iterations, execution accounts for more than 99.9% of the measured time. Improving the lexer or parser would therefore help long programs that run once, while programs with long loops would benefit almost only from faster execution.
 
@@ -106,7 +106,7 @@ A follow-up study should use the same number of repetitions for all sizes, more 
 
 ## Reproducing the results
 
-The [final data](../../experiments/results/README.md) contains all 60 raw measurements, the measured programs and the recorded environment. It was measured at commit [6213c60](https://github.com/emreeilhan/minilang-interpreter/commit/6213c60ede7e0a2e6db57438447d14fe6c6495ce) without uncommitted changes. From the repository root, `make results OUT=experiments/results` recalculates the tables and charts, which requires Matplotlib 3.7 or newer. New measurements go to a separate folder:
+We measured the programs at clean commit [6213c60](https://github.com/emreeilhan/minilang-interpreter/commit/6213c60ede7e0a2e6db57438447d14fe6c6495ce). The 60 [recorded measurements](../../experiments/results/README.md) are available in [f0f5684](https://github.com/emreeilhan/minilang-interpreter/commit/f0f5684d5a6c8aac8af31bd2aea04dd296b63e1a). From that checkout, run `make results OUT=experiments/results` with Matplotlib 3.7 or newer to rebuild the tables and charts. The following commands collect new measurements in a separate folder.
 
 ~~~sh
 make -B bench RUNS=10 OUT=build/recheck
