@@ -5,6 +5,9 @@ The CS3005 Systems Programming term project is to build a command-line interpret
 Start with the [MiniLang language guide](docs/language-guide.md) to run a first
 program and explore operators, scope, output and limits.
 
+The [technical report](docs/report/MiniLang-Technical-Report.pdf) explains the
+architecture, design decisions, tests, experiments and limitations.
+
 ## Team responsibilities
 
 | Owner | Development | Testing and report |
