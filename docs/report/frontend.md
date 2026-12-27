@@ -2,7 +2,7 @@
 
 ## From source bytes to tokens
 
-Before running the first statement, MiniLang scans the source into tokens and parses them into an abstract syntax tree (AST). We can inspect either stage independently. A loop reuses the same tree on every iteration.
+Use `--tokens` to inspect the lexer’s output and `--ast` to see how the parser groups the tokens.
 
 Both minus signs have the same token kind. Which one becomes the root of the expression?
 
@@ -13,7 +13,7 @@ print("Score", n - 2 * 3 - 1);
 
 ### Reading a bounded source file
 
-The [source reader](../../src/source.c) opens files in binary mode to preserve byte offsets. By default the buffer grows from 4 KiB to 1 MiB by doubling. One extra byte lets the reader distinguish an exact fit from an oversized file. At EOF it holds the terminator. The lexer uses the byte count so an embedded zero cannot silently truncate the program.
+The [source reader](../../src/source.c) opens files in binary mode to preserve byte offsets. Its 4 KiB buffer doubles up to 1 MiB. One extra byte distinguishes an exact fit from an oversized file and holds the terminator at EOF. The lexer uses the byte count so an embedded zero cannot truncate the input. The default caps the source at about 9.5 times the size of the largest program in Experiment A (110,021 bytes), leaving room for larger inputs. The cap excludes heap space for the program’s 60,011 tokens and 40,005 AST nodes.
 
 ### Preserving spelling and position
 
