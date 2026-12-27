@@ -56,9 +56,11 @@ The [interpreter](../../src/interpreter.c) uses one recursive function for state
 
 Every function returns whether it succeeded. The first failure fills a shared diagnostic, and each caller returns at once. C offers `longjmp` as a shorter way out of deep recursion, but it would skip the code that leaves blocks and frees buffers. With ordinary returns, success and failure use the same cleanup path.
 
-### Skipping the right operand
+### Conditional evaluation
 
-For `&&` and `||`, the interpreter evaluates the left operand and decides whether the right one can still change the result. All other binary operators evaluate both sides first.
+An `if` evaluates its condition once and executes only the selected block. The interpreter never visits the other branch, so `if (0) { print(1 / 0); }` succeeds: a runtime error reports an operation that was carried out, and this division was not. Syntax errors are found in both branches, because parsing comes first.
+
+Likewise, `&&` and `||` evaluate the right operand only if it can still change the result. All other binary operators evaluate both sides first.
 
 *Results of four logical expressions.*
 
@@ -69,50 +71,49 @@ For `&&` and `||`, the interpreter evaluates the left operand and decides whethe
 | `5 && 7` | Evaluated | 1 |
 | `5 && 1 / 0` | Evaluated | Division by zero at the `/` |
 
-The first two rows contain a division by zero and an undeclared name, yet both succeed, because only executed code can cause a runtime error. The third row shows that a logical result is always 0 or 1, never the operand itself.
+The first two rows succeed because the invalid operand is never evaluated. The third row shows that a logical result is always 0 or 1, never the operand itself.
 
 ### Numbers and output
 
-Division by zero, including negative zero, is an error. Arithmetic that leaves the range of `double` is also rejected immediately, so the diagnostic points to the operator that caused it and not to a later `print`.
+Division by zero, including negative zero, is an error. Every arithmetic result that is not finite (infinite or not a number) is also rejected at once, so the diagnostic points to the operator that caused it.
 
-`print` evaluates all expressions before it writes anything. As a result, `print("Result:", 1 / 0);` leaves no partial line. The cost is one temporary buffer for each `print` that contains an expression.
+`print` evaluates all expressions before it writes anything. For example, `print("Result:", 1 / 0);` leaves no partial line. The cost is one temporary buffer for each `print` that contains an expression.
 
-Whole numbers below 10²¹ appear in full, and other values use up to 15 significant digits. The sum 0.1 + 0.2 therefore appears as 0.3, although comparing it with 0.3 yields 0. Printing 17 digits would expose this difference but make ordinary results harder to read.
+Whole numbers with an absolute value below 10²¹ appear in full, and other values use up to 15 significant digits. The sum 0.1 + 0.2 therefore appears as 0.3, although comparing it with 0.3 yields 0. Printing 17 digits would expose this difference but clutter ordinary results.
 
 ## Limits on execution
 
 ### Counting steps
 
-We charge one step when a statement begins and one for each evaluation of a loop condition. The second rule stops `while (1) {}`, whose body contains no statement to count.
+We charge one step when a statement begins and one for each evaluation of a loop condition. The second rule stops `while (1) {}`, whose body contains no statement to count. A standalone block is itself a statement and costs one step in addition to its contents. The braces of an `if` or `while` body cost no extra step.
 
 *Steps used by the example program.*
 
 | Source of steps | Count |
 | --- | ---: |
-| Two declarations and the `while` statement | 3 |
+| Two declarations, the `while` statement and the final `print` | 4 |
 | Conditions: two true, one false | 3 |
 | Two statements in each of two iterations | 4 |
-| Final `print` | 1 |
 | **Total** | **11** |
 
-With `--max-steps 11` the program finishes. With 10 it stops at the `print` on line 7. We chose a step count over a time limit because it stops at the same point on every computer and can be tested exactly. A step is not a unit of time, however, since a long expression costs no extra steps and computers differ in speed. The default of 10,000,000 steps would take roughly 0.2 seconds at the rate measured in [Experiment B](../../experiments/results/README.md).
+With `--max-steps 11` the program finishes. With 10 it stops at the `print` on line 7. We chose a step count over a time limit because it stops at the same point on every computer and can be tested exactly. A step is not a unit of time, however, since a long expression costs no extra steps. The default of 10,000,000 steps would take roughly 0.2 seconds at the rate measured in [Experiment B](../../experiments/results/README.md).
 
 ### Bounding recursion
 
-Walking a tree recursively uses the C stack. The runtime counts active blocks and expression nodes together and stops above 1,000 levels. The parser already limits blocks and expressions to 128 levels each, so a program read from a file reaches at most 257 levels: 128 blocks, 128 operators and one leaf. The runtime limit is a second barrier for trees that do not come from our parser, as in the runtime tests.
+Walking a tree recursively uses the C stack. The runtime counts active blocks and expression nodes together and stops above 1,000 levels. The parser already limits blocks and expressions to 128 levels each, so a program read from a file reaches at most 257 levels: 128 blocks, 128 operators and one leaf. The runtime limit protects against trees from other sources, such as our tests.
 
 ## Verification and limitations
 
 ### Testing without the parser
 
-The [runtime tests](../../tests/runtime.py) describe trees in a small prefix notation, for example `(print (+ 2 3))`. A parser defect therefore cannot hide a runtime defect, and the tests can build trees deeper than the parser allows. Further cases run complete source files.
+The [runtime tests](../../tests/runtime.py) describe trees in a small prefix notation, for example `(print (+ 2 3))`. A parser defect therefore cannot hide a runtime defect, and the trees can be deeper than the parser allows.
 
 At revision [f0f5684](https://github.com/emreeilhan/minilang-interpreter/commit/f0f5684d5a6c8aac8af31bd2aea04dd296b63e1a), all 78 cases passed on Linux x86-64 with GCC 13.3 and Clang 18, and again with GCC using AddressSanitizer and UndefinedBehaviorSanitizer.
 
-LIM-009 declares 200 variables and prints a sum, which causes six allocations: five for the growing array and one for the print buffer. The test makes each of them fail in turn. Every failure produced a resource-limit error and left no runtime allocation behind.
+LIM-009 declares 200 variables and prints a sum, which causes six allocations: five for the growing array and one for the print buffer. The test makes each one fail in turn. Every failure produced a resource-limit error and left no allocation behind.
 
 ### Limitations and possible improvements
 
 Lookup is linear, and a loop searches for the same names in every iteration. A pass before execution could replace names with array positions. It would still have to report undeclared names at runtime, because MiniLang permits them in code that is never executed.
 
-Tree walking also has a cost of its own: every expression node needs function calls and a depth check. Bytecode might reduce this but would add a compilation stage, which we did not consider justified for a language of this size.
+Tree walking also has a cost of its own: every expression node needs function calls and a depth check. Bytecode might reduce this but would add a compilation stage, which seemed excessive for a small language.
